@@ -111,6 +111,7 @@ describe("mapFeedbackError", () => {
 		expect(launcher.mapFeedbackError({ code: "P0002" }).code).toBe(404)
 		expect(launcher.mapFeedbackError({ code: "22023" }).code).toBe(410)
 		expect(launcher.mapFeedbackError({ code: "54000" }).code).toBe(429)
+		expect(launcher.mapFeedbackError({ code: "55000" }).code).toBe(409)
 		expect(launcher.mapFeedbackError({ code: "42501" }).code).toBe(403)
 		expect(launcher.mapFeedbackError({ code: "23514", message: "too big" })).toMatchObject({
 			code: 422,

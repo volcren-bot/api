@@ -95,7 +95,7 @@ Rate limit: 4 per minute per session.`,
 			detail: {
 				tags: ["Feedback"],
 				summary: "Recent sessions",
-				description: `The account's sessions that started or ended in the last 24 hours, newest first (at most 50): the ones that can be scored or reported. Each carries the script's title and url, the revision, \`started_at\`, \`ended_at\` (null while running), the account's current \`score\` of the script (null when unscored) and how many bug \`reports\` the account filed on that session.`,
+				description: `The account's sessions that started or ended in the last 24 hours, newest first (at most 50): the ones that can be scored or reported. Each carries the script's title and url, the revision, \`started_at\`, \`ended_at\` (null while running), the account's current \`score\` of the script (null when unscored), whether the session has run the hour it needs to be \`scorable\`, and whether the account has \`reported\` it.`,
 				responses: authResponses({ 200: { description: "`{ sessions: [...] }`" } })
 			}
 		})
@@ -110,12 +110,13 @@ Rate limit: 4 per minute per session.`,
 				detail: {
 					tags: ["Feedback"],
 					summary: "Score a script",
-					description: `Scores the session's script from 1 to 10. An account has one score per script: scoring again replaces it and records the session it was given on. The session must be the account's own and have started or ended within the last 24 hours. Scores are internal: the author sees aggregates, moderators the rest.
+					description: `Scores the session's script from 1 to 10. An account has one score per script: scoring again replaces it and records the session it was given on. The session must be the account's own, have started or ended within the last 24 hours and have billed at least 60 minutes. Scores are internal: the author sees aggregates, moderators the rest.
 
 Rate limit: 20 per minute per user.`,
 					responses: authResponses({
 						200: { description: "`{ score }`" },
 						404: { description: "No such session for this account." },
+						409: { description: "The session has billed under an hour." },
 						410: { description: "The session is older than 24 hours." },
 						422: { description: "The score is not 1 to 10." }
 					})
@@ -133,16 +134,16 @@ Rate limit: 20 per minute per user.`,
 				detail: {
 					tags: ["Feedback"],
 					summary: "Report a bug",
-					description: `Files a bug report on the session for the script's author, moderators and the tester they assign. \`description\` is optional (at most 2000 characters); \`log\` is the script's log (at most 256 KiB, send the tail), \`snapshot\` the game state as JSON (at most 48 KiB) and \`diagnostics\` the versions and optionally the system info (at most 12 KiB). Only this endpoint accepts bodies above 64 KiB, up to 512 KiB. The session must be the account's own and have started or ended within the last 24 hours. The attachments are deleted after 90 days.
+					description: `Files the session's bug report for the script's author, moderators and the tester they assign. A session has one report: sending again replaces its description and attachments and keeps its status and assignee. \`description\` is optional (at most 2000 characters); \`log\` is the script's log (at most 256 KiB, send the tail), \`snapshot\` the game state as JSON (at most 48 KiB) and \`diagnostics\` the versions and optionally the system info (at most 12 KiB). Only this endpoint accepts bodies above 64 KiB, up to 512 KiB. The session must be the account's own and have started or ended within the last 24 hours. The attachments are deleted after 90 days.
 
-Rate limit: 5 per minute per user, and the database accepts 5 reports an hour per account.`,
+Rate limit: 5 per minute per user, and the database accepts 5 new reports an hour per account; replacing one doesn't count.`,
 					responses: authResponses({
 						200: { description: "`{ report_id }`" },
 						404: { description: "No such session for this account." },
 						410: { description: "The session is older than 24 hours." },
 						413: { description: "An attachment is over its size limit." },
 						422: { description: "The body is invalid or too large for the database." },
-						429: { description: "You are rate limited, or sent 5 reports in the last hour." }
+						429: { description: "You are rate limited, or filed 5 new reports in the last hour." }
 					})
 				}
 			}

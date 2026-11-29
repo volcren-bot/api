@@ -162,8 +162,9 @@ export type Database = {
         Args: { p_user: string }
         Returns: {
           ended_at: string
-          reports: number
+          reported: boolean
           revision: number
+          scorable: boolean
           score: number
           script_id: string
           session_id: string

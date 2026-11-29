@@ -520,6 +520,8 @@ export function mapFeedbackError(error: { code?: string; message?: string }): Fa
 			return { code: 410, error: "Only sessions of the last 24 hours can be scored or reported." }
 		case "54000":
 			return { code: 429, error: "You've sent 5 bug reports in the last hour. Try again later." }
+		case "55000":
+			return { code: 409, error: "Run the script for an hour in one session before scoring it." }
 		case "42501":
 			return { code: 403, error: "This account is banned." }
 		case "23514":
