@@ -20,7 +20,7 @@ export async function sweep() {
 		let failed = 0
 		for (const { id, revision } of stale) {
 			try {
-				const result = await checkRevision(id, revision, release)
+				const result = await checkRevision(id, revision, { release })
 				if (result.problems.length) failed++
 			} catch (e) {
 				logError(`Couldn't check revision ${revision} of ${id}.`, e)

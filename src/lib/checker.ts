@@ -373,7 +373,7 @@ function serially<T>(task: () => Promise<T>): Promise<T> {
 export function checkRevision(
 	scriptId: string,
 	revision: number,
-	given?: Release
+	{ release: given, requested = false }: { release?: Release; requested?: boolean } = {}
 ): Promise<CheckResult> {
 	return serially(async () => {
 		const { data: version, error } = await scripts
@@ -397,7 +397,8 @@ export function checkRevision(
 			p_script: scriptId,
 			p_revision: revision,
 			p_injector: release.version,
-			p_problems: problems.length ? problems : null
+			p_problems: problems.length ? problems : null,
+			p_requested: requested
 		})
 		if (recordErr) throw new Error(`couldn't record the check: ${recordErr.message}`)
 		return { injector: release.version, problems }

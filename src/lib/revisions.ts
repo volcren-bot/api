@@ -35,26 +35,34 @@ async function mayCheck(header: string | undefined, scriptId: string): Promise<O
 	return ok(true)
 }
 
-export async function checkUpload(header: string | undefined, scriptId: string, revision: number) {
+export async function checkRequested(
+	header: string | undefined,
+	scriptId: string,
+	revision: number
+) {
 	const allowed = await mayCheck(header, scriptId)
 	if (allowed.failure) return allowed
 
-	const { data: version, error } = await scripts
-		.from("versions")
-		.select("status")
-		.eq("id", scriptId)
-		.eq("revision", revision)
-		.maybeSingle()
-	if (error) return serverError("Failed to read the revision.", error)
+	const [{ data: version, error }, { data: live, error: liveError }] = await Promise.all([
+		scripts
+			.from("versions")
+			.select("status")
+			.eq("id", scriptId)
+			.eq("revision", revision)
+			.maybeSingle(),
+		scripts.from("protected").select("revision").eq("id", scriptId).maybeSingle()
+	])
+	if (error || liveError) return serverError("Failed to read the revision.", error ?? liveError)
 	if (!version) return fail({ code: 404, error: "Revision not found." })
-	if (version.status !== "pending")
+	const running = version.status === "live" && live?.revision === revision
+	if (version.status !== "pending" && !running)
 		return fail({
 			code: 409,
-			error: `Revision ${revision} is ${version.status}, only a pending revision is checked on upload.`
+			error: `Revision ${revision} is ${version.status}, only a pending revision or the one sessions run is checked.`
 		})
 
 	try {
-		const result = await checkRevision(scriptId, revision)
+		const result = await checkRevision(scriptId, revision, { requested: running })
 		return ok({
 			passed: result.problems.length === 0,
 			injector: result.injector,
