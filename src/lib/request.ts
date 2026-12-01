@@ -24,7 +24,7 @@ export const ipRateLimit = (app: ElysiaApp, max: number) =>
 		injectServer: () => app.server
 	})
 
-/** Request bodies are small, except a bug report, which carries a script log. */
+/** Request bodies are small, except a report, which carries a log. */
 const MAX_BODY_BYTES = 64 * 1024
 export const REPORT_BODY_BYTES = 512 * 1024
 
@@ -32,7 +32,8 @@ export const REPORT_BODY_BYTES = 512 * 1024
 export function bodyTooLarge(path: string, contentLength: string | null) {
 	const length = Number(contentLength)
 	if (!contentLength || !Number.isFinite(length)) return false
-	return length > (path.endsWith("/report") ? REPORT_BODY_BYTES : MAX_BODY_BYTES)
+	const report = path.endsWith("/report") || path === "/launcher/reports"
+	return length > (report ? REPORT_BODY_BYTES : MAX_BODY_BYTES)
 }
 
 export function logError(message: string, detail?: unknown) {

@@ -16,12 +16,14 @@ export type Database = {
           description: string
           diagnostics: Json | null
           id: string
+          kind: Database["feedback"]["Enums"]["report_kind"]
           log: string | null
-          revision: number
-          script_id: string
-          session_id: string
+          revision: number | null
+          script_id: string | null
+          session_id: string | null
           snapshot: Json | null
           status: Database["feedback"]["Enums"]["report_status"]
+          target: Database["feedback"]["Enums"]["report_target"]
           updated_at: string
           user_id: string
           can_manage_report: boolean | null
@@ -34,12 +36,14 @@ export type Database = {
           description?: string
           diagnostics?: Json | null
           id?: string
+          kind: Database["feedback"]["Enums"]["report_kind"]
           log?: string | null
-          revision: number
-          script_id: string
-          session_id: string
+          revision?: number | null
+          script_id?: string | null
+          session_id?: string | null
           snapshot?: Json | null
           status?: Database["feedback"]["Enums"]["report_status"]
+          target: Database["feedback"]["Enums"]["report_target"]
           updated_at?: string
           user_id: string
         }
@@ -49,12 +53,14 @@ export type Database = {
           description?: string
           diagnostics?: Json | null
           id?: string
+          kind?: Database["feedback"]["Enums"]["report_kind"]
           log?: string | null
-          revision?: number
-          script_id?: string
-          session_id?: string
+          revision?: number | null
+          script_id?: string | null
+          session_id?: string | null
           snapshot?: Json | null
           status?: Database["feedback"]["Enums"]["report_status"]
+          target?: Database["feedback"]["Enums"]["report_target"]
           updated_at?: string
           user_id?: string
         }
@@ -114,12 +120,35 @@ export type Database = {
         }
         Returns: boolean
       }
+      check_report_limit: {
+        Args: { p_user: string }
+        Returns: undefined
+      }
       clear_old_attachments: {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      file_report: {
+        Args: {
+          p_description: string
+          p_diagnostics: Json
+          p_kind: Database["feedback"]["Enums"]["report_kind"]
+          p_log: string
+          p_script?: string
+          p_snapshot: Json
+          p_target: Database["feedback"]["Enums"]["report_target"]
+          p_user: string
+        }
+        Returns: string
+      }
       list_reports: {
-        Args: { p_script?: string }
+        Args: {
+          p_kind?: Database["feedback"]["Enums"]["report_kind"]
+          p_id?: string
+          p_script?: string
+          p_status?: Database["feedback"]["Enums"]["report_status"]
+          p_target?: Database["feedback"]["Enums"]["report_target"]
+        }
         Returns: {
           assigned_to: string
           assignee: string
@@ -129,12 +158,14 @@ export type Database = {
           has_log: boolean
           has_snapshot: boolean
           id: string
+          kind: Database["feedback"]["Enums"]["report_kind"]
           revision: number
           script_id: string
           script_title: string
           script_url: string
           session_id: string
           status: Database["feedback"]["Enums"]["report_status"]
+          target: Database["feedback"]["Enums"]["report_target"]
           updated_at: string
           user_id: string
           username: string
@@ -161,8 +192,9 @@ export type Database = {
       recent_sessions: {
         Args: { p_user: string }
         Returns: {
+          bug_reported: boolean
           ended_at: string
-          reported: boolean
+          feature_requested: boolean
           revision: number
           scorable: boolean
           score: number
@@ -177,9 +209,11 @@ export type Database = {
         Args: {
           p_description: string
           p_diagnostics: Json
+          p_kind: Database["feedback"]["Enums"]["report_kind"]
           p_log: string
           p_session: string
           p_snapshot: Json
+          p_target: Database["feedback"]["Enums"]["report_target"]
           p_user: string
         }
         Returns: string
@@ -196,9 +230,20 @@ export type Database = {
           histogram: number[]
         }[]
       }
+      submit_report: {
+        Args: {
+          p_description: string
+          p_kind: Database["feedback"]["Enums"]["report_kind"]
+          p_script?: string
+          p_target: Database["feedback"]["Enums"]["report_target"]
+        }
+        Returns: string
+      }
     }
     Enums: {
+      report_kind: "bug" | "feature"
       report_status: "open" | "in_progress" | "resolved" | "rejected"
+      report_target: "script" | "sdk" | "client" | "website"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2803,7 +2848,9 @@ export type CompositeTypes<
 export const Constants = {
   feedback: {
     Enums: {
+      report_kind: ["bug", "feature"],
       report_status: ["open", "in_progress", "resolved", "rejected"],
+      report_target: ["script", "sdk", "client", "website"],
     },
   },
   graphql_public: {

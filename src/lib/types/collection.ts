@@ -72,18 +72,18 @@ export const ScoreBody = t.Object({
 	score: t.Integer({ minimum: 1, maximum: 10, description: "1 (worst) to 10 (best)" })
 })
 
-export const ReportBody = t.Object({
-	description: t.String({
-		maxLength: 2000,
-		default: "",
-		description: "What went wrong, optional, at most 2000 characters"
-	}),
+const ReportKind = t.Union(
+	Constants.feedback.Enums.report_kind.map((kind) => t.Literal(kind)),
+	{ description: "`bug`, or `feature` for a feature request" }
+)
+
+const ReportAttachments = {
 	log: t.Optional(
-		t.String({ maxLength: 262144, description: "The script's log, at most 256 KiB; keep the tail" })
+		t.String({ maxLength: 262144, description: "The log, at most 256 KiB; keep the tail" })
 	),
 	snapshot: t.Optional(
 		t.Record(t.String(), t.Unknown(), {
-			description: "Game state when the bug happened, at most 48 KiB as JSON"
+			description: "Game state when it happened, at most 48 KiB as JSON"
 		})
 	),
 	diagnostics: t.Optional(
@@ -92,6 +92,32 @@ export const ReportBody = t.Object({
 				"Loader, lib, agent and client versions, and optionally OS and hardware, at most 12 KiB as JSON"
 		})
 	)
+}
+
+export const ReportBody = t.Object({
+	kind: ReportKind,
+	target: t.Union([t.Literal("script"), t.Literal("sdk"), t.Literal("client")], {
+		description: "What the report is about: the run's script, the SDK or the client"
+	}),
+	description: t.String({
+		maxLength: 2000,
+		default: "",
+		description:
+			"What went wrong or what is wanted, at most 2000 characters; a feature request needs one"
+	}),
+	...ReportAttachments
 })
 
 export type ReportPayload = Static<typeof ReportBody>
+
+export const ClientReportBody = t.Object({
+	kind: ReportKind,
+	description: t.String({
+		minLength: 1,
+		maxLength: 2000,
+		description: "What went wrong or what is wanted, at most 2000 characters"
+	}),
+	...ReportAttachments
+})
+
+export type ClientReportPayload = Static<typeof ClientReportBody>

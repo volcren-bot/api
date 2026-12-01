@@ -1,7 +1,12 @@
 import { fail, internalError, logError, ok, serverError, type Failure } from "./request"
 import { feedback, payments, scripts, stats, supabaseAdmin, userScripts } from "./supabase"
 import { reportedMinutes, roleAtLeast } from "./validation"
-import type { ReportPayload, ScriptsFilter, StatsPayload } from "./types/collection"
+import type {
+	ClientReportPayload,
+	ReportPayload,
+	ScriptsFilter,
+	StatsPayload
+} from "./types/collection"
 import type { Caller } from "./auth"
 import type { Json } from "./types/supabase"
 
@@ -519,7 +524,7 @@ export function mapFeedbackError(error: { code?: string; message?: string }): Fa
 		case "22023":
 			return { code: 410, error: "Only sessions of the last 24 hours can be scored or reported." }
 		case "54000":
-			return { code: 429, error: "You've sent 5 bug reports in the last hour. Try again later." }
+			return { code: 429, error: "You've sent 5 reports in the last hour. Try again later." }
 		case "55000":
 			return { code: 409, error: "Run the script for an hour in one session before scoring it." }
 		case "42501":
@@ -553,15 +558,41 @@ export function jsonBytes(value: unknown) {
 	return value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value), "utf8")
 }
 
-export async function reportSession(caller: Caller, sessionId: string, report: ReportPayload) {
+function attachmentTooLarge(report: { snapshot?: unknown; diagnostics?: unknown }): Failure | null {
 	if (jsonBytes(report.snapshot) > MAX_SNAPSHOT_BYTES)
-		return fail({ code: 413, error: "The snapshot is too large." })
+		return { code: 413, error: "The snapshot is too large." }
 	if (jsonBytes(report.diagnostics) > MAX_DIAGNOSTICS_BYTES)
-		return fail({ code: 413, error: "The diagnostics are too large." })
+		return { code: 413, error: "The diagnostics are too large." }
+	return null
+}
+
+export async function reportSession(caller: Caller, sessionId: string, report: ReportPayload) {
+	const tooLarge = attachmentTooLarge(report)
+	if (tooLarge) return fail(tooLarge)
 
 	const { data, error } = await feedback.rpc("report_session", {
 		p_user: caller.id,
 		p_session: sessionId,
+		p_kind: report.kind,
+		p_target: report.target,
+		p_description: report.description,
+		p_log: report.log ?? "",
+		p_snapshot: (report.snapshot as Json | undefined) ?? null,
+		p_diagnostics: (report.diagnostics as Json | undefined) ?? null
+	})
+	if (error) return fail(mapFeedbackError(error))
+	return ok({ report_id: data })
+}
+
+/** A client bug report or feature request that belongs to no run, such as an injection that failed. */
+export async function reportClient(caller: Caller, report: ClientReportPayload) {
+	const tooLarge = attachmentTooLarge(report)
+	if (tooLarge) return fail(tooLarge)
+
+	const { data, error } = await feedback.rpc("file_report", {
+		p_user: caller.id,
+		p_kind: report.kind,
+		p_target: "client",
 		p_description: report.description,
 		p_log: report.log ?? "",
 		p_snapshot: (report.snapshot as Json | undefined) ?? null,
