@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join, relative, resolve } from "node:path"
+import { basename, dirname, join, relative, resolve } from "node:path"
 import { scripts, supabaseAdmin } from "./supabase"
 import { unzip } from "./zip"
 
@@ -15,7 +15,7 @@ const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 const MAX_PROBLEMS = 100
 const MAX_MESSAGE_CHARS = 1000
 const MAX_PROBLEMS_BYTES = 60 * 1024
-const COUNTED_KINDS = new Set(["TypeError", "SyntaxError"])
+const COUNTED_KINDS = new Set(["TypeError", "SyntaxError", "CompileError", "RequireError"])
 const STRICT_HEADER = /^\s*--!strict\b/
 
 export type Problem = {
@@ -29,6 +29,7 @@ export interface Release {
 	version: string
 	build: number
 	sdk: { path: string; sha256: string }
+	checker: { path: string; sha256: string }
 }
 
 export interface CheckResult {
@@ -104,6 +105,9 @@ const SAFE_PATH = (path: unknown) =>
 	path !== "" &&
 	path.split("/").every((part) => part !== "" && part !== "..")
 
+const SAFE_FILE = (file: { path?: unknown; sha256?: unknown } | undefined) =>
+	SAFE_PATH(file?.path) && typeof file?.sha256 === "string" && /^[0-9a-fA-F]{64}$/.test(file.sha256)
+
 export function parseRelease(value: unknown): Release {
 	const release = value as Partial<Release> | null
 	if (
@@ -112,12 +116,16 @@ export function parseRelease(value: unknown): Release {
 		!/^[0-9A-Za-z.-]{1,64}$/.test(release.version) ||
 		!Number.isSafeInteger(release.build) ||
 		(release.build as number) <= 0 ||
-		!SAFE_PATH(release.sdk?.path) ||
-		typeof release.sdk?.sha256 !== "string" ||
-		!/^[0-9a-fA-F]{64}$/.test(release.sdk.sha256)
+		!SAFE_FILE(release.sdk) ||
+		!SAFE_FILE(release.checker)
 	)
-		throw new Error("latest.json has no usable release with an SDK")
-	return { version: release.version, build: release.build as number, sdk: release.sdk }
+		throw new Error("latest.json has no usable release with an SDK and a checker")
+	return {
+		version: release.version,
+		build: release.build as number,
+		sdk: release.sdk as Release["sdk"],
+		checker: release.checker as Release["checker"]
+	}
 }
 
 export async function newestRelease() {
@@ -148,6 +156,32 @@ function sdkDir(release: Release) {
 		sdks.set(release.version, dir)
 	}
 	return dir
+}
+
+const checkers = new Map<string, Promise<string>>()
+
+function checkerPath(release: Release) {
+	let bin = checkers.get(release.version)
+	if (!bin) {
+		bin = (async () => {
+			const dir = join(root(), "checker", release.version)
+			const path = join(dir, "injector")
+			if (await Bun.file(path).exists()) return path
+			const bytes = await bucketFile("client", release.checker.path)
+			if (sha256(bytes) !== release.checker.sha256.toLowerCase())
+				throw new Error(`the checker of ${release.version} doesn't match its checksum`)
+			await install(dir, async (staging) => {
+				await writeFile(join(staging, "injector"), bytes)
+				await chmod(join(staging, "injector"), 0o755)
+			})
+			return path
+		})().catch((error) => {
+			checkers.delete(release.version)
+			throw error
+		})
+		checkers.set(release.version, bin)
+	}
+	return bin
 }
 
 const additionalData = (scriptId: string, revision: number, name: string) =>
@@ -273,10 +307,39 @@ async function readCapped(stream: ReadableStream<Uint8Array>) {
 	return new TextDecoder().decode(Buffer.concat(chunks))
 }
 
-async function analyze(sdk: string, sources: SourceFile[]): Promise<Problem[]> {
+async function runTool(command: string[], runDir: string, names: string[]) {
+	const child = Bun.spawn(command, {
+		cwd: runDir,
+		stdout: "pipe",
+		stderr: "pipe",
+		timeout: CHECK_TIMEOUT_MS,
+		killSignal: "SIGKILL"
+	})
+	const [stdout, stderr] = await Promise.all([readCapped(child.stdout), readCapped(child.stderr)])
+	const code = await child.exited
+	if (child.signalCode)
+		return [
+			{
+				file: names[0],
+				line: 1,
+				column: 1,
+				message: "The check took too long and was stopped."
+			}
+		]
+	const output = `${stdout}\n${stderr}`
+	if (code !== 0 && !output.split("\n").some((line) => DIAGNOSTIC.test(line)))
+		throw new Error(`${basename(command[0])} exited with ${code}: ${output.trim().slice(0, 2000)}`)
+	return parseDiagnostics(output, runDir, names)
+}
+
+async function analyze(release: Release, sources: SourceFile[]): Promise<Problem[]> {
 	if (!sources.length)
 		return [{ file: "", line: 1, column: 1, message: "The revision has no .luau file." }]
-	const bin = await analyzerPath()
+	const [analyzer, sdk, checker] = await Promise.all([
+		analyzerPath(),
+		sdkDir(release),
+		checkerPath(release)
+	])
 	await mkdir(join(root(), "runs"), { recursive: true })
 	const runDir = await mkdtemp(join(root(), "runs", "check-"))
 	try {
@@ -289,25 +352,11 @@ async function analyze(sdk: string, sources: SourceFile[]): Promise<Problem[]> {
 			JSON.stringify({ aliases: { volcren: join(sdk, "modules") } })
 		)
 		const names = sources.map((source) => source.name)
-		const child = Bun.spawn([bin, "--mode=strict", ...names], {
-			cwd: runDir,
-			stdout: "pipe",
-			stderr: "pipe",
-			timeout: CHECK_TIMEOUT_MS,
-			killSignal: "SIGKILL"
-		})
-		const [stdout, stderr] = await Promise.all([readCapped(child.stdout), readCapped(child.stderr)])
-		await child.exited
-		if (child.signalCode)
-			return [
-				{
-					file: names[0],
-					line: 1,
-					column: 1,
-					message: "The type check took too long and was stopped."
-				}
-			]
-		return [...headerProblems(sources), ...parseDiagnostics(`${stdout}\n${stderr}`, runDir, names)]
+		const [compiled, typed] = await Promise.all([
+			runTool([checker, "check", ...names], runDir, names),
+			runTool([analyzer, "--mode=strict", ...names], runDir, names)
+		])
+		return [...headerProblems(sources), ...compiled, ...typed]
 	} finally {
 		await rm(runDir, { recursive: true, force: true })
 	}
@@ -342,11 +391,8 @@ export function checkRevision(
 		})
 		if (registerErr)
 			throw new Error(`couldn't register injector ${release.version}: ${registerErr.message}`)
-		const [dir, sources] = await Promise.all([
-			sdkDir(release),
-			revisionSources(scriptId, revision, version.files)
-		])
-		const problems = capProblems(await analyze(dir, sources))
+		const sources = await revisionSources(scriptId, revision, version.files)
+		const problems = capProblems(await analyze(release, sources))
 		const { error: recordErr } = await scripts.rpc("record_check", {
 			p_script: scriptId,
 			p_revision: revision,

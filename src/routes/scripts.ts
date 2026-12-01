@@ -21,7 +21,7 @@ export default (app: ElysiaApp) =>
 					tags: ["Revisions"],
 					summary: "Type-check a pending revision",
 					description:
-						"Type-checks a pending revision against the newest lib and records the result, which `publish_version` requires before the revision can go live. Takes the access token of the script's author or a moderator, or the script's deploy token. `passed` is whether it can be published; `problems` lists what failed as `{ file, line, column, message }`. Live revisions are checked again by the API whenever a newer lib is published. Rate limit: 10 requests per minute per IP.",
+						"Type-checks a pending revision against the newest release's SDK, compiles it and resolves its requires with that release's injector, and records the result, which `publish_version` requires before the revision can go live. Takes the access token of the script's author or a moderator, or the script's deploy token. `passed` is whether it can be published; `problems` lists what failed as `{ file, line, column, message }`. Live revisions are checked again by the API whenever a newer lib is published. Rate limit: 10 requests per minute per IP.",
 					security: [{ bearerAuth: [] }],
 					responses: {
 						200: { description: "`{ passed, lib, problems }`" },

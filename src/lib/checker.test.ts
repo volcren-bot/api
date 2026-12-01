@@ -82,14 +82,20 @@ describe("parseRelease", () => {
 			name: "sdk-2026.11.22-94c0030.zip",
 			path: "2026.11.22-94c0030/sdk-2026.11.22-94c0030.zip",
 			sha256: "ab".repeat(32)
+		},
+		checker: {
+			name: "injector-linux",
+			path: "2026.11.22-94c0030/injector-linux",
+			sha256: "cd".repeat(32)
 		}
 	}
 
-	test("takes the release and its SDK from latest.json", () => {
+	test("takes the release, its SDK and its checker from latest.json", () => {
 		expect(checker.parseRelease(release)).toEqual({
 			version: release.version,
 			build: release.build,
-			sdk: release.sdk
+			sdk: release.sdk,
+			checker: release.checker
 		})
 	})
 
@@ -101,6 +107,10 @@ describe("parseRelease", () => {
 		).toThrow()
 		expect(() =>
 			checker.parseRelease({ ...release, sdk: { ...release.sdk, sha256: "ab" } })
+		).toThrow()
+		expect(() => checker.parseRelease({ ...release, checker: undefined })).toThrow()
+		expect(() =>
+			checker.parseRelease({ ...release, checker: { ...release.checker, path: "/injector" } })
 		).toThrow()
 		expect(() => checker.parseRelease({ ...release, version: "a,checked_injector.eq.b" })).toThrow()
 		expect(() => checker.parseRelease({ ...release, build: 0 })).toThrow()
@@ -140,7 +150,9 @@ describe("parseDiagnostics", () => {
 			"but got",
 			"\t'{ y: number }'",
 			"/opt/lib/main/walker.luau(1,1): TypeError: an error inside the lib",
-			"main.luau(2,1): LintWarning: LocalUnused: Variable 'x' is never used"
+			"main.luau(2,1): LintWarning: LocalUnused: Variable 'x' is never used",
+			"main.luau(4,11): RequireError: cannot require '@volcren//anvil'",
+			"lib/route.luau(5,1): CompileError: Expected identifier when parsing expression, got '='"
 		].join("\n")
 		expect(checker.parseDiagnostics(output, run, ["main.luau", "lib/route.luau"])).toEqual([
 			{ file: "main.luau", line: 717, column: 17, message: "Key 'form' not found in table 'Host'" },
@@ -150,6 +162,13 @@ describe("parseDiagnostics", () => {
 				line: 9,
 				column: 2,
 				message: "Expected this to be\n\t'{ x: number }'\nbut got\n\t'{ y: number }'"
+			},
+			{ file: "main.luau", line: 4, column: 11, message: "cannot require '@volcren//anvil'" },
+			{
+				file: "lib/route.luau",
+				line: 5,
+				column: 1,
+				message: "Expected identifier when parsing expression, got '='"
 			}
 		])
 	})
