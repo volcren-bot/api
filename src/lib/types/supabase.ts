@@ -1268,8 +1268,10 @@ export type Database = {
       }
       protected: {
         Row: {
+          announced_at: string | null
           author: string
           broken: boolean
+          changelog: string | null
           created_at: string
           id: string
           last_revision: number
@@ -1279,8 +1281,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          announced_at?: string | null
           author?: string
           broken?: boolean
+          changelog?: string | null
           created_at?: string
           id: string
           last_revision?: number
@@ -1289,8 +1293,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          announced_at?: string | null
           author?: string
           broken?: boolean
+          changelog?: string | null
           created_at?: string
           id?: string
           last_revision?: number
@@ -1449,6 +1455,7 @@ export type Database = {
       }
       versions: {
         Row: {
+          changelog: string | null
           checked_at: string | null
           checked_injector: string | null
           created_at: string
@@ -1465,6 +1472,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changelog?: string | null
           checked_at?: string | null
           checked_injector?: string | null
           created_at?: string
@@ -1480,6 +1488,7 @@ export type Database = {
           status?: Database["scripts"]["Enums"]["version_status"]
         }
         Update: {
+          changelog?: string | null
           checked_at?: string | null
           checked_injector?: string | null
           created_at?: string
