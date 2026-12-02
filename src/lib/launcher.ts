@@ -7,6 +7,7 @@ import type {
 	ScriptsFilter,
 	StatsPayload
 } from "./types/collection"
+import { MAX_LISTED } from "./types/collection"
 import type { Caller } from "./auth"
 import type { Json } from "./types/supabase"
 
@@ -14,7 +15,6 @@ import type { Json } from "./types/supabase"
 export const API_VERSION = 3
 const HEARTBEAT_SECONDS = 60
 const SIGNED_URL_SECONDS = 60
-const MAX_LISTED = 200
 const ACCESS_CHECK_BATCH = 25
 
 /** The unit `extra_session_fee` is quoted in: microcredits per 30 days of running (payments.minutes_per_month). */
@@ -84,7 +84,7 @@ const one = <T>(value: T | T[] | null): T | null =>
 /** Lists official and community scripts the account sees; `community` (tester+) lists only community ones. */
 export async function listScripts(
 	caller: Caller,
-	{ q = "", category, community = false }: ScriptsFilter
+	{ q = "", category, community = false, offset = 0, limit = MAX_LISTED }: ScriptsFilter
 ) {
 	if (community && !roleAtLeast(caller.role, "tester"))
 		return fail({ code: 403, error: "Only testers can browse community scripts." })
@@ -121,9 +121,11 @@ export async function listScripts(
 		})
 		.sort((a, b) => b.info.updated_at.localeCompare(a.info.updated_at))
 		.slice(0, MAX_LISTED)
-	if (listed.length === 0) return ok({ scripts: [] })
+	const page = listed.slice(offset, offset + limit)
+	const more = offset + limit < listed.length
+	if (page.length === 0) return ok({ scripts: [], more })
 
-	const ids = listed.map(({ s }) => s.id)
+	const ids = page.map(({ s }) => s.id)
 	const [authors, online, access] = await Promise.all([
 		user.rpc("get_authors", { script_ids: ids }),
 		stats.rpc("online_per_script"),
@@ -134,7 +136,8 @@ export async function listScripts(
 	const users = new Map((online.data ?? []).map((o) => [o.script_id, Number(o.users)]))
 
 	return ok({
-		scripts: listed.map(({ s, metadata, info }) => ({
+		more,
+		scripts: page.map(({ s, metadata, info }) => ({
 			id: s.id,
 			url: s.url,
 			title: s.title,

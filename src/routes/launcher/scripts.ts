@@ -35,7 +35,7 @@ export default (app: ElysiaApp) =>
 					tags: ["Scripts"],
 					summary: "Scripts you can see",
 					description:
-						"Scripts the account can see, with price in microcredits per hour (1,000,000 = 1 CREDIT), live revision and when it was published (`updated_at`), whether that revision can run in a queue (`queueable`), author, online users and whether the account can run it right now (`can_access`). `community` tells official scripts (by a scripter or above) from community ones, and `granted` marks scripts that came from a share code. The default list is the published official scripts plus the community scripts the account wrote or was granted, and granted official scripts even when unpublished. `?community=true` (tester+) lists every community script instead. Rate limit: 30 requests per minute per IP.",
+						"Scripts the account can see, with price in microcredits per hour (1,000,000 = 1 CREDIT), live revision and when it was published (`updated_at`), whether that revision can run in a queue (`queueable`), author, online users and whether the account can run it right now (`can_access`). `community` tells official scripts (by a scripter or above) from community ones, and `granted` marks scripts that came from a share code. The default list is the published official scripts plus the community scripts the account wrote or was granted, and granted official scripts even when unpublished. `?community=true` (tester+) lists every community script instead. The list is newest first and holds at most 200 scripts; `offset` and `limit` page through it, and `more` tells whether more follow the page. Rate limit: 30 requests per minute per IP.",
 					responses: authResponses({
 						200: { description: "The scripts" },
 						403: {

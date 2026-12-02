@@ -13,6 +13,8 @@ export const AuthHeaders = t.Object({
 	})
 })
 
+export const MAX_LISTED = 200
+
 export const ScriptsQuery = t.Object({
 	q: t.Optional(t.String({ maxLength: 100, description: "Search the title and description" })),
 	category: t.Optional(
@@ -24,6 +26,24 @@ export const ScriptsQuery = t.Object({
 	community: t.Optional(
 		t.BooleanString({
 			description: "Tester+ only: list every community script the account can see"
+		})
+	),
+	offset: t.Optional(
+		t.Numeric({
+			minimum: 0,
+			maximum: MAX_LISTED,
+			multipleOf: 1,
+			description: "Skip this many scripts of the list",
+			error: `offset must be a whole number from 0 to ${MAX_LISTED}.`
+		})
+	),
+	limit: t.Optional(
+		t.Numeric({
+			minimum: 1,
+			maximum: MAX_LISTED,
+			multipleOf: 1,
+			description: `Return at most this many scripts (default ${MAX_LISTED})`,
+			error: `limit must be a whole number from 1 to ${MAX_LISTED}.`
 		})
 	)
 })

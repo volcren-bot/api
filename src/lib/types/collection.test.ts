@@ -21,4 +21,13 @@ describe("ScriptsQuery", () => {
 	test("rejects an unknown category", async () => {
 		expect((await parse("?category=nope")).status).toBe(422)
 	})
+
+	test("reads a page as numbers", async () => {
+		expect(await (await parse("?offset=20&limit=20")).json()).toEqual({ offset: 20, limit: 20 })
+	})
+
+	test("rejects a page that isn't whole numbers in range", async () => {
+		for (const search of ["?offset=-1", "?offset=1.5", "?limit=0", "?limit=201", "?offset=x"])
+			expect((await parse(search)).status).toBe(422)
+	})
 })
