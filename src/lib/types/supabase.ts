@@ -143,8 +143,9 @@ export type Database = {
           p_id?: string
           p_kind?: Database["feedback"]["Enums"]["report_kind"]
           p_script?: string
-          p_status?: Database["feedback"]["Enums"]["report_status"]
-          p_target?: Database["feedback"]["Enums"]["report_target"]
+          p_search?: string
+          p_statuses?: Database["feedback"]["Enums"]["report_status"][]
+          p_targets?: Database["feedback"]["Enums"]["report_target"][]
         }
         Returns: {
           assigned_to: string
