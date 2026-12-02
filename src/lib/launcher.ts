@@ -144,6 +144,7 @@ export async function listScripts(
 			type: metadata.type,
 			price: metadata.price,
 			revision: info.revision > 0 ? info.revision : null,
+			updated_at: info.updated_at,
 			queueable: info.queueable,
 			cover_url: `${COVERS_URL}/${s.id}/cover.webp`,
 			can_access: access.get(s.id) ?? false,
@@ -351,6 +352,20 @@ export async function getManifest(caller: Caller, scriptId: string) {
 	})
 	if (error) return serverError("Failed to load the script's manifest.", error)
 	return manifestReply(data)
+}
+
+export function contentReply(row: { content: string } | null) {
+	return row ? ok({ content: row.content }) : fail({ code: 404, error: "Script not found." })
+}
+
+export async function getContent(caller: Caller, scriptId: string) {
+	const { data, error } = await userScripts(caller.token)
+		.from("scripts")
+		.select("content")
+		.eq("id", scriptId)
+		.maybeSingle()
+	if (error) return serverError("Failed to load the script's content.", error)
+	return contentReply(data)
 }
 
 /** The rank a running session holds now and the fee it accrues at it, in microcredits per 30 days. */

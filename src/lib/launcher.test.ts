@@ -46,6 +46,18 @@ describe("redeemFailure", () => {
 	})
 })
 
+describe("contentReply", () => {
+	test("returns the page text", () => {
+		expect(launcher.contentReply({ content: "Long text" })).toMatchObject({
+			data: { content: "Long text" }
+		})
+	})
+
+	test("a script the account can't see is not found", () => {
+		expect(launcher.contentReply(null).failure?.code).toBe(404)
+	})
+})
+
 describe("manifestReply", () => {
 	test("returns the live revision and its manifest", () => {
 		const manifest = { queueable: true }
