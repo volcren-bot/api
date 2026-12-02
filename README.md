@@ -142,7 +142,7 @@ Contributor+ accounts add up to 5 webhooks on the website, and the API sends the
 
 ## Discord
 
-Every push to `main` posts its commits, with their authors and co-authors, to this project's post in the Discord forum (`.github/workflows/notify.yml`). It needs the `DISCORD_WEBHOOK_URL` repository secret: the forum webhook's URL with `?thread_id=<post id>`.
+Every push to `main` posts its commits, with each one's author, to this project's post in the Discord forum (`.github/workflows/notify.yml`). It needs the `DISCORD_WEBHOOK_URL` repository secret: the forum webhook's URL with `?thread_id=<post id>`.
 
 ## Known gaps
 
