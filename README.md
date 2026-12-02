@@ -140,6 +140,10 @@ Contributor+ accounts add up to 5 webhooks on the website, and the API sends the
 | `src/lib/validation.ts` | Runtime a report can claim.                                                                               |
 | `src/lib/types/`        | Generated database types and request schemas.                                                             |
 
+## Discord
+
+Every push to `main` posts its commits, with their authors and co-authors, to this project's post in the Discord forum (`.github/workflows/notify.yml`). It needs the `DISCORD_WEBHOOK_URL` repository secret: the forum webhook's URL with `?thread_id=<post id>`.
+
 ## Known gaps
 
 - `can_access` is asked of the database once per listed script (in batches), because the access rules live there. A single database function taking a list of ids would be cheaper.
