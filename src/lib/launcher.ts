@@ -530,9 +530,10 @@ async function reportStats(sessionId: string, report: StatsPayload) {
 	}
 }
 
-/** A report's JSON attachments are measured as text; the database's jsonb caps (64 and 16 KiB) sit above these. */
+/** A report's JSON attachments are measured as text; the database's jsonb caps (64, 16 and 16 KiB) sit above these. */
 const MAX_SNAPSHOT_BYTES = 48 * 1024
 const MAX_DIAGNOSTICS_BYTES = 12 * 1024
+const MAX_SETTINGS_BYTES = 12 * 1024
 
 /** What the feedback functions raise, as the launcher should see it. */
 export function mapFeedbackError(error: { code?: string; message?: string }): Failure {
@@ -576,11 +577,17 @@ export function jsonBytes(value: unknown) {
 	return value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value), "utf8")
 }
 
-function attachmentTooLarge(report: { snapshot?: unknown; diagnostics?: unknown }): Failure | null {
+function attachmentTooLarge(report: {
+	snapshot?: unknown
+	diagnostics?: unknown
+	settings?: unknown
+}): Failure | null {
 	if (jsonBytes(report.snapshot) > MAX_SNAPSHOT_BYTES)
 		return { code: 413, error: "The snapshot is too large." }
 	if (jsonBytes(report.diagnostics) > MAX_DIAGNOSTICS_BYTES)
 		return { code: 413, error: "The diagnostics are too large." }
+	if (jsonBytes(report.settings) > MAX_SETTINGS_BYTES)
+		return { code: 413, error: "The settings are too large." }
 	return null
 }
 
@@ -596,7 +603,8 @@ export async function reportSession(caller: Caller, sessionId: string, report: R
 		p_description: report.description,
 		p_log: report.log ?? "",
 		p_snapshot: (report.snapshot as Json | undefined) ?? null,
-		p_diagnostics: (report.diagnostics as Json | undefined) ?? null
+		p_diagnostics: (report.diagnostics as Json | undefined) ?? null,
+		p_settings: (report.settings as Json | undefined) ?? null
 	})
 	if (error) return fail(mapFeedbackError(error))
 	return ok({ report_id: data })

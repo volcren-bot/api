@@ -125,7 +125,12 @@ export const ReportBody = t.Object({
 		description:
 			"What went wrong or what is wanted, at most 2000 characters; a feature request needs one"
 	}),
-	...ReportAttachments
+	...ReportAttachments,
+	settings: t.Optional(
+		t.Record(t.String(), t.Unknown(), {
+			description: "The script settings the run used, at most 12 KiB as JSON"
+		})
+	)
 })
 
 export type ReportPayload = Static<typeof ReportBody>
