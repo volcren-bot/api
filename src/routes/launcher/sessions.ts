@@ -1,6 +1,7 @@
 import type { ElysiaApp } from "$src/index"
 import { createLimiter, ipRateLimit, reply } from "$lib/request"
 import { auth } from "$lib/auth"
+import { announce } from "$lib/achievements"
 import {
 	endSession,
 	heartbeat,
@@ -10,6 +11,7 @@ import {
 	startSession
 } from "$lib/launcher"
 import {
+	AchievementBody,
 	authResponses,
 	HeartbeatBody,
 	ReportBody,
@@ -22,6 +24,10 @@ const startLimiter = createLimiter(10, "You're starting sessions too fast. Try a
 const heartbeatLimiter = createLimiter(4, "Too many heartbeats for this session.")
 const scoreLimiter = createLimiter(20, "You're scoring too fast. Try again in a minute.")
 const reportLimiter = createLimiter(5, "You're sending reports too fast. Try again in a minute.")
+const achievementLimiter = createLimiter(
+	30,
+	"You're sending achievements too fast. Try again in a minute."
+)
 
 export default (app: ElysiaApp) =>
 	app
@@ -72,6 +78,33 @@ Rate limit: 4 per minute per session.`,
 								"`{ alive, microcredits, charged_until, rank, fee, fee_charged, stats? }`"
 						},
 						404: { description: "No such session for this account." }
+					})
+				}
+			}
+		)
+		.post(
+			":id/achievements",
+			async ({ caller, params: { id }, body, set }) =>
+				achievementLimiter(caller.id, set) ?? reply(await announce(caller, id, body)),
+			{
+				auth: true,
+				params: UuidParams,
+				body: AchievementBody,
+				detail: {
+					tags: ["Sessions"],
+					summary: "Announce an achievement",
+					description: `Posts a level-up or a drop of the session's run to the official Discord achievements channel, mentioning the account and the script's author. The server checks what it can: the session must be the account's own and still open, its revision's manifest must list the skill or the item under \`announcements\`, a level must be from the skill's minimum (80 unless set otherwise) to 99 and higher than any this session already announced in that skill, and a drop's whole stack, priced by the server from the wiki's GE prices, must be worth at least the minimum (1M gp unless set otherwise). The message is written by the server; nothing the loader sends is posted as text. A refusal is normal (a level under the minimum, a cheap drop) and the loader should drop it quietly.
+
+Rate limit: 30 per minute per user, and the database accepts 10 announcements an hour per account.`,
+					responses: authResponses({
+						200: { description: "`{ posted: true }`" },
+						404: { description: "No open session of this account." },
+						422: {
+							description: "The body is invalid, or the achievement was refused; `error` says why."
+						},
+						429: { description: "You are rate limited, or announced the hourly limit already." },
+						502: { description: "Discord refused or didn't answer. The claim still counts." },
+						503: { description: "Announcements aren't set up on this server." }
 					})
 				}
 			}

@@ -21,7 +21,7 @@ bun run dev              # http://localhost:3000
 | `bun run lint`     | Prettier and ESLint.                           |
 | `bun run gentypes` | Regenerate `src/lib/types/supabase.ts`.        |
 
-Optional: `HOST`, `PORT`, and `CHECKER_DIR` (where the script checker keeps `luau-analyze`, each release's SDK and Linux injector, and its temporary runs; defaults to the system temp folder).
+Optional: `HOST`, `PORT`, `DISCORD_ACHIEVEMENTS_WEBHOOK_URL` (see Achievements) and `CHECKER_DIR` (where the script checker keeps `luau-analyze`, each release's SDK and Linux injector, and its temporary runs; defaults to the system temp folder).
 
 ## Contract
 
@@ -39,6 +39,7 @@ Every endpoint except `GET /` takes `Authorization: Bearer <supabase access toke
 | 422    | Missing or invalid header, param or body.                                           |
 | 429    | Rate limited. `Retry-After` is in seconds.                                          |
 | 502    | The script files couldn't be prepared. The session was ended, not billed.           |
+| 503    | Achievement announcements aren't set up on this server.                             |
 
 | Endpoint                                                       | Returns                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -52,6 +53,7 @@ Every endpoint except `GET /` takes `Authorization: Bearer <supabase access toke
 | `DELETE /launcher/scripts/:id/grant`                           | `{ removed: true }`. Takes a granted script off the account.                                                                                                                                                                                                                               |
 | `POST /launcher/sessions`                                      | Body `{ script_id }`. `{ session_id, revision, price, rank, fee, injector, entry, files: [{ name, url }], key, heartbeat_seconds }`. URLs expire in 60 s. See Sessions.                                                                                                                    |
 | `POST /launcher/sessions/:id/heartbeat`                        | Body `{ stats?: { experience, gold, minutes, custom? } }`. `{ alive, reason?, microcredits, charged_until, rank, fee, fee_charged, stats?: { accepted, reason? } }`                                                                                                                        |
+| `POST /launcher/sessions/:id/achievements`                     | Body `{ kind: "level", skill, level }` or `{ kind: "drop", item_id, quantity }`. `{ posted: true }`. See Achievements.                                                                                                                                                                     |
 | `POST /launcher/sessions/:id/end`                              | `{ charged }`. Safe to repeat.                                                                                                                                                                                                                                                             |
 | `GET /launcher/sessions`                                       | `{ sessions: [{ session_id, script_id, title, url, revision, started_at, ended_at, score, scorable, bug_reported, feature_requested }] }`. The last 24 hours. See Feedback.                                                                                                                |
 | `POST /launcher/sessions/:id/score`                            | Body `{ score }` (1 to 10). `{ score }`.                                                                                                                                                                                                                                                   |
@@ -74,7 +76,7 @@ Community scripts are never premium and run for their author, tester+ and people
 
 ### Manifests
 
-A revision may carry a `manifest.json`, uploaded with its files and stored unencrypted, so a launcher can show the settings form and build queues before any session starts or is billed. It holds `settings` (the form spec), `queueable` (the loader's queue may run the revision), `goals` (`[{ id, label }]`, live counters a queue entry can stop at) and `finish_grace_minutes`. The database checks only its shape; the launcher validates the form fields. `queueable` in the list is the live revision's value. A launcher caches a manifest by `revision` and fetches it again when the list shows a newer one.
+A revision may carry a `manifest.json`, uploaded with its files and stored unencrypted, so a launcher can show the settings form and build queues before any session starts or is billed. It holds `settings` (the form spec), `queueable` (the loader's queue may run the revision), `goals` (`[{ id, label }]`, live counters a queue entry can stop at), `finish_grace_minutes` and `announcements` (`{ skills?, drops? }`, what the session may announce; see Achievements). The database checks only its shape; the launcher validates the form fields. `queueable` in the list is the live revision's value. A launcher caches a manifest by `revision` and fetches it again when the list shows a newer one.
 
 ### Sessions
 
@@ -103,6 +105,14 @@ Runs from the loader's MCP server are free, but the time they take is metered pe
 Stats ride on the heartbeat and are optional. `experience` and `gold` are the gain since the previous heartbeat. The script's limits (`stats.limits`) are per minute of runtime, and a pair of 0 and 0 means no limit. The runtime a report can claim is the smaller of `minutes` and the time the server saw pass since the previous report, so a launcher can't claim more than really elapsed. A rejected report returns `stats.accepted: false` with a reason and does not end the session.
 
 `custom` holds the deltas of the script's custom trackers (`stats.limits_custom`), in tracker order, and each has per-minute limits like the rest. The whole report is checked and stored by `stats.report_session` in one transaction, so a rejected report changes nothing.
+
+### Achievements
+
+A launcher announces a level-up or a drop of a running session to the official Discord achievements channel with `POST /launcher/sessions/:id/achievements`. The API writes the message itself and mentions only the account and the script's author (`allowed_mentions`), so nothing a launcher sends is posted as text. The channel's webhook is `DISCORD_ACHIEVEMENTS_WEBHOOK_URL` (an https Discord webhook URL); without it the endpoint answers `503`.
+
+- **What is checked**: `stats.claim_achievement` (see the database notes) takes only an open session of the caller (`404`), whose revision's manifest lists the skill or the item under `announcements`, a level from the skill's minimum to 99 and above any this session already announced in it, and a drop worth at least the minimum; past the hourly limit per account it answers `429`. Every refusal is `422` with the reason in `error`, and is routine: the launcher drops it quietly. A claim the database accepts is logged and counts even when Discord then fails (`502`).
+- **Drop values**: the API prices a drop from the wiki's GE prices (`/mapping` and `/latest` of the prices API), cached in memory and fetched at most hourly (5 minutes after a failure, keeping the last good copy). A unit price is the mean of the latest high and low, or whichever there is, the same as the loader, and the value is the whole stack. An item without a price is refused.
+- The game event itself can't be proven, since the loader runs on the user's machine; the checks bound what a real session of the script could claim.
 
 ### Feedback
 

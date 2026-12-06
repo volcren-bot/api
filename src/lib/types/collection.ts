@@ -146,3 +146,62 @@ export const ClientReportBody = t.Object({
 })
 
 export type ClientReportPayload = Static<typeof ClientReportBody>
+
+export const SKILLS = [
+	"Attack",
+	"Defence",
+	"Strength",
+	"Hitpoints",
+	"Ranged",
+	"Prayer",
+	"Magic",
+	"Cooking",
+	"Woodcutting",
+	"Fletching",
+	"Fishing",
+	"Firemaking",
+	"Crafting",
+	"Smithing",
+	"Mining",
+	"Herblore",
+	"Agility",
+	"Thieving",
+	"Slayer",
+	"Farming",
+	"Runecraft",
+	"Hunter",
+	"Construction",
+	"Sailing"
+] as const
+
+const MAX_INT = 2147483647
+
+export const AchievementBody = t.Union(
+	[
+		t.Object(
+			{
+				kind: t.Literal("level"),
+				skill: t.Union(
+					SKILLS.map((skill) => t.Literal(skill)),
+					{ description: "The skill, named as the game names it" }
+				),
+				level: t.Integer({ minimum: 1, maximum: 99, description: "The level reached" })
+			},
+			{ additionalProperties: false }
+		),
+		t.Object(
+			{
+				kind: t.Literal("drop"),
+				item_id: t.Integer({ minimum: 1, maximum: MAX_INT, description: "The item's id" }),
+				quantity: t.Integer({ minimum: 1, maximum: MAX_INT, description: "How many dropped" })
+			},
+			{ additionalProperties: false }
+		)
+	],
+	{
+		error:
+			"An achievement is a level ({ kind, skill, level }) or a drop ({ kind, item_id, quantity })."
+	}
+)
+
+export type AchievementPayload = Static<typeof AchievementBody>

@@ -44,7 +44,7 @@ export function logError(message: string, detail?: unknown) {
 
 /** Why a request failed, as the launcher sees it: `{ error }`, plus `reason` or `required` where they apply. */
 export interface Failure {
-	code: 401 | 402 | 403 | 404 | 409 | 410 | 413 | 422 | 429 | 500 | 502
+	code: 401 | 402 | 403 | 404 | 409 | 410 | 413 | 422 | 429 | 500 | 502 | 503
 	reason?: string
 	error: string
 	required?: number
