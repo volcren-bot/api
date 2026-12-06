@@ -834,7 +834,12 @@ export type Database = {
     }
     Enums: {
       credit_kind:
-        "topup" | "usage" | "transfer" | "refund" | "adjustment" | "referral"
+        | "topup"
+        | "usage"
+        | "transfer"
+        | "refund"
+        | "adjustment"
+        | "referral"
       earning_kind: "sale" | "transfer" | "withdrawal" | "adjustment"
       payment_status: "pending" | "paid" | "expired" | "invalid"
       provider: "bitcart" | "stripe" | "molly"
@@ -1740,10 +1745,19 @@ export type Database = {
   stats: {
     Tables: {
       achievement_levels: {
-        Row: { min_level: number; skill: string }
+        Row: {
+          min_level: number
+          skill: string
+        }
         ComputedFields: never
-        Insert: { min_level?: number; skill: string }
-        Update: { min_level?: number; skill?: string }
+        Insert: {
+          min_level?: number
+          skill: string
+        }
+        Update: {
+          min_level?: number
+          skill?: string
+        }
         Relationships: []
       }
       achievements: {
@@ -1979,6 +1993,7 @@ export type Database = {
       }
     }
     Functions: {
+      can_manage: { Args: { script_id: string }; Returns: boolean }
       claim_achievement: {
         Args: {
           p_item?: number
@@ -1997,7 +2012,6 @@ export type Database = {
           user_discord: string
         }[]
       }
-      can_manage: { Args: { script_id: string }; Returns: boolean }
       get_level: { Args: { experience: number }; Returns: number }
       increment_script_stats: {
         Args: {
@@ -2860,7 +2874,8 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -2884,7 +2899,8 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -2908,7 +2924,8 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
   EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -3024,7 +3041,9 @@ export const Constants = {
     },
   },
   stats: {
-    Enums: { achievement_kind: ["level", "drop"] },
+    Enums: {
+      achievement_kind: ["level", "drop"],
+    },
   },
   storage: {
     Enums: {
