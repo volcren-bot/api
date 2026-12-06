@@ -6,6 +6,9 @@ import type { AchievementPayload } from "./types/collection"
 const SITE_URL = "https://volcren.com"
 const MAPPING_URL = "https://prices.runescape.wiki/api/v1/osrs/mapping"
 const LATEST_URL = "https://prices.runescape.wiki/api/v1/osrs/latest"
+const WIKI_API_URL = "https://oldschool.runescape.wiki/api.php"
+const UNKNOWN_NAME_RETRY_MS = 60 * 60 * 1000
+const MAX_CACHED_NAMES = 5000
 const USER_AGENT = "VOLCREN-API achievement announcements (+https://volcren.com)"
 const PRICES_EVERY_MS = 60 * 60 * 1000
 const PRICES_RETRY_MS = 5 * 60 * 1000
@@ -16,6 +19,7 @@ const SNOWFLAKE = /^\d{1,20}$/
 export interface Item {
 	name: string
 	price: number | null
+	tradeable: boolean
 }
 
 export function achievementsWebhook(value: string | undefined) {
@@ -74,13 +78,19 @@ export function levelMessage(credits: Credits, skill: string, level: number) {
 	return `**<@${credits.userDiscord}>** got **${level} ${skill}** ${signature(credits)}`
 }
 
-export function dropMessage(credits: Credits, item: string, quantity: number, value: number) {
+export function dropMessage(
+	credits: Credits,
+	item: string,
+	quantity: number,
+	value: number | null
+) {
 	const name = escapeMarkdown(item)
 	const drop =
 		quantity === 1
 			? `${/^[aeiou]/i.test(item) ? "an" : "a"} **${name}**`
 			: `**${quantity.toLocaleString("en-US")} × ${name}**`
-	return `**<@${credits.userDiscord}>** got ${drop} worth **${trimValue(value)} GP** ${signature(credits)}`
+	const worth = value === null ? "" : ` worth **${trimValue(value)} GP**`
+	return `**<@${credits.userDiscord}>** got ${drop}${worth} ${signature(credits)}`
 }
 
 export function discordBody(content: string, credits: Credits) {
@@ -109,7 +119,11 @@ export function parsePrices(mapping: unknown, latest: unknown) {
 		if (!Number.isSafeInteger(entry?.id) || typeof entry?.name !== "string" || !entry.name.trim())
 			continue
 		const id = entry.id as number
-		items.set(id, { name: entry.name.trim(), price: unitPrice(trades[String(id)]) })
+		items.set(id, {
+			name: entry.name.trim(),
+			price: unitPrice(trades[String(id)]),
+			tradeable: true
+		})
 	}
 	if (!items.size) throw new Error("The item mapping is empty.")
 	return items
@@ -140,13 +154,49 @@ async function refreshPrices() {
 	}
 }
 
-async function itemById(id: number) {
+async function tradeableItems() {
 	if (Date.now() >= nextFetch)
 		await (fetching ??= refreshPrices().finally(() => {
 			fetching = null
 		}))
-	if (!prices) return null
-	return prices.get(id) ?? null
+	return prices
+}
+
+export function parseItemName(answer: unknown) {
+	const rows = (answer as { bucket?: unknown } | null)?.bucket
+	if (!Array.isArray(rows)) throw new Error("The wiki's item lookup has no rows.")
+	const name = rows
+		.map((row) => (row as { item_name?: unknown } | null)?.item_name)
+		.find((name): name is string => typeof name === "string" && !!name.trim())
+	return name?.trim() ?? null
+}
+
+const names = new Map<number, { name: string | null; until: number }>()
+
+async function untradeableName(id: number) {
+	const cached = names.get(id)
+	if (cached && Date.now() < cached.until) return cached.name
+	const query = `bucket('infobox_item').select('item_name','item_id').where('item_id','${id}').run()`
+	const url = `${WIKI_API_URL}?${new URLSearchParams({ action: "bucket", format: "json", query })}`
+	const name = parseItemName(await getJson(url))
+	if (names.size >= MAX_CACHED_NAMES) names.clear()
+	names.set(id, { name, until: name ? Infinity : Date.now() + UNKNOWN_NAME_RETRY_MS })
+	return name
+}
+
+async function itemById(id: number): Promise<Item | Failure> {
+	const tradeable = await tradeableItems()
+	if (!tradeable) return { code: 502, error: "The item prices couldn't be loaded." }
+	const item = tradeable.get(id)
+	if (item) return item
+	try {
+		const name = await untradeableName(id)
+		return name
+			? { name, price: null, tradeable: false }
+			: { code: 422, error: `Item ${id} isn't known.` }
+	} catch (error) {
+		return { code: 502, error: logError("Couldn't look up an item on the wiki.", error) }
+	}
 }
 
 export function mapClaimError(error: { code?: string; message?: string }): Failure {
@@ -189,12 +239,15 @@ export async function announce(caller: Caller, sessionId: string, achievement: A
 	let item: Item | null = null
 	let value: number | null = null
 	if (achievement.kind === "drop") {
-		item = await itemById(achievement.item_id)
-		if (!item) return fail({ code: 422, error: `Item ${achievement.item_id} has no known price.` })
-		if (item.price === null) return fail({ code: 422, error: `${item.name} has no price.` })
-		value = item.price * achievement.quantity
-		if (!Number.isSafeInteger(value))
-			return fail({ code: 422, error: "That drop is worth more than any real one." })
+		const found = await itemById(achievement.item_id)
+		if ("code" in found) return fail(found)
+		item = found
+		if (item.tradeable) {
+			if (item.price === null) return fail({ code: 422, error: `${item.name} has no price.` })
+			value = item.price * achievement.quantity
+			if (!Number.isSafeInteger(value))
+				return fail({ code: 422, error: "That drop is worth more than any real one." })
+		}
 	}
 
 	const { data, error } = await stats.rpc(
@@ -211,7 +264,7 @@ export async function announce(caller: Caller, sessionId: string, achievement: A
 					p_session: sessionId,
 					p_item: achievement.item_id,
 					p_quantity: achievement.quantity,
-					p_value: value as number
+					p_value: value ?? undefined
 				}
 	)
 	if (error) return fail(mapClaimError(error))
@@ -229,7 +282,7 @@ export async function announce(caller: Caller, sessionId: string, achievement: A
 	const content =
 		achievement.kind === "level"
 			? levelMessage(credits, achievement.skill, achievement.level)
-			: dropMessage(credits, (item as Item).name, achievement.quantity, value as number)
+			: dropMessage(credits, (item as Item).name, achievement.quantity, value)
 	const failed = await post(webhook, discordBody(content, credits))
 	if (failed) return fail({ code: 502, error: failed })
 	return ok({ posted: true as const })

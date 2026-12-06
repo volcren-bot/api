@@ -66,6 +66,12 @@ describe("messages", () => {
 		)
 	})
 
+	test("an untradeable drop has no value", () => {
+		expect(lib.dropMessage(credits(), "Huntsman's kit", 1, null)).toBe(
+			"**<@222>** got a **Huntsman's kit** using [VOLCREN's **Miner** by **<@111>**](https://volcren.com/scripts/miner)."
+		)
+	})
+
 	test("an author without a Discord id is named instead", () => {
 		expect(
 			lib.levelMessage(credits({ authorDiscord: null, authorName: "some_one" }), "Mining", 99)
@@ -130,8 +136,8 @@ describe("prices", () => {
 			],
 			{ data: { "4151": { high: 1_600_000, low: 1_500_000 } } }
 		)
-		expect(items.get(4151)).toEqual({ name: "Abyssal whip", price: 1_550_000 })
-		expect(items.get(6570)).toEqual({ name: "Fire cape", price: null })
+		expect(items.get(4151)).toEqual({ name: "Abyssal whip", price: 1_550_000, tradeable: true })
+		expect(items.get(6570)).toEqual({ name: "Fire cape", price: null, tradeable: true })
 		expect(items.size).toBe(2)
 	})
 
@@ -139,6 +145,14 @@ describe("prices", () => {
 		expect(() => lib.parsePrices({}, { data: {} })).toThrow()
 		expect(() => lib.parsePrices([], { data: {} })).toThrow()
 		expect(() => lib.parsePrices([{ id: 1, name: "a" }], {})).toThrow()
+	})
+
+	test("parseItemName reads the wiki's bucket answer", () => {
+		expect(
+			lib.parseItemName({ bucket: [{ item_id: ["29309"], item_name: "Huntsman's kit" }] })
+		).toBe("Huntsman's kit")
+		expect(lib.parseItemName({ bucket: [] })).toBeNull()
+		expect(() => lib.parseItemName({ error: "bad query" })).toThrow()
 	})
 })
 
