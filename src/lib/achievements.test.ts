@@ -100,6 +100,10 @@ describe("messages", () => {
 		expect(text).toContain("[\\[x\\]\\(https\\://evil\\) \\@everyone \\*\\*bold\\*\\*](")
 	})
 
+	test("links get no embeds", () => {
+		expect(lib.discordBody("x", credits()).flags).toBe(4)
+	})
+
 	test("only the user and the author are pinged, once each", () => {
 		expect(lib.discordBody("x", credits()).allowed_mentions).toEqual({
 			parse: [],

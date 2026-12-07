@@ -16,6 +16,7 @@ const TIMEOUT_MS = 10_000
 const MAX_DELAY_MS = 60 * 60 * 1000
 const DISCORD_HOST = /^(canary\.|ptb\.)?discord(app)?\.com$/
 const SNOWFLAKE = /^\d{1,20}$/
+const SUPPRESS_EMBEDS = 1 << 2
 
 export interface Item {
 	name: string
@@ -104,7 +105,11 @@ export function discordBody(content: string, credits: Credits) {
 	const users = [credits.userDiscord, credits.authorDiscord].filter(
 		(id): id is string => !!id && SNOWFLAKE.test(id)
 	)
-	return { content, allowed_mentions: { parse: [], users: [...new Set(users)] } }
+	return {
+		content,
+		allowed_mentions: { parse: [], users: [...new Set(users)] },
+		flags: SUPPRESS_EMBEDS
+	}
 }
 
 export function unitPrice(trade: { high?: unknown; low?: unknown } | undefined) {
