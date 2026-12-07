@@ -71,7 +71,7 @@ function signature(credits: Credits) {
 			? `<@${credits.authorDiscord}>`
 			: escapeMarkdown(credits.authorName)
 	const link = `${SITE_URL}/scripts/${encodeURIComponent(credits.url)}`
-	return `using [VOLCREN's **${escapeMarkdown(credits.title)}** by **${author}**](${link}).`
+	return `using VOLCREN's [${escapeMarkdown(credits.title)}](${link}) by **${author}**.`
 }
 
 export function levelMessage(credits: Credits, skill: string, level: number) {

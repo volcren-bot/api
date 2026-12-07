@@ -47,13 +47,13 @@ describe("trimValue", () => {
 describe("messages", () => {
 	test("a level names the user, level, skill, script and author", () => {
 		expect(lib.levelMessage(credits(), "Mining", 85)).toBe(
-			"**<@222>** got **85 Mining** using [VOLCREN's **Miner** by **<@111>**](https://volcren.com/scripts/miner)."
+			"**<@222>** got **85 Mining** using VOLCREN's [Miner](https://volcren.com/scripts/miner) by **<@111>**."
 		)
 	})
 
 	test("a single drop takes a or an", () => {
 		expect(lib.dropMessage(credits(), "Dragon pickaxe", 1, 2_500_000)).toBe(
-			"**<@222>** got a **Dragon pickaxe** worth **2.5M GP** using [VOLCREN's **Miner** by **<@111>**](https://volcren.com/scripts/miner)."
+			"**<@222>** got a **Dragon pickaxe** worth **2.5M GP** using VOLCREN's [Miner](https://volcren.com/scripts/miner) by **<@111>**."
 		)
 		expect(lib.dropMessage(credits(), "Abyssal whip", 1, 1_500_000)).toContain(
 			"got an **Abyssal whip** worth **1.5M GP**"
@@ -68,14 +68,14 @@ describe("messages", () => {
 
 	test("an untradeable drop has no value", () => {
 		expect(lib.dropMessage(credits(), "Huntsman's kit", 1, null)).toBe(
-			"**<@222>** got a **Huntsman's kit** using [VOLCREN's **Miner** by **<@111>**](https://volcren.com/scripts/miner)."
+			"**<@222>** got a **Huntsman's kit** using VOLCREN's [Miner](https://volcren.com/scripts/miner) by **<@111>**."
 		)
 	})
 
 	test("an author without a Discord id is named instead", () => {
 		expect(
 			lib.levelMessage(credits({ authorDiscord: null, authorName: "some_one" }), "Mining", 99)
-		).toContain("by **some\\_one**]")
+		).toContain("by **some\\_one**.")
 	})
 
 	test("titles can't break the markdown or mention anyone", () => {
@@ -84,7 +84,7 @@ describe("messages", () => {
 			"Mining",
 			90
 		)
-		expect(text).toContain("**\\[x\\]\\(https\\://evil\\) \\@everyone \\*\\*bold\\*\\***")
+		expect(text).toContain("[\\[x\\]\\(https\\://evil\\) \\@everyone \\*\\*bold\\*\\*](")
 	})
 
 	test("only the user and the author are pinged, once each", () => {
