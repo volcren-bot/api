@@ -93,17 +93,20 @@ Rate limit: 4 per minute per session.`,
 				detail: {
 					tags: ["Sessions"],
 					summary: "Announce an achievement",
-					description: `Posts a level-up or a drop of the session's run to the official Discord achievements channel, mentioning the account and the script's author. The server checks what it can: the session must be the account's own and still open, its revision's manifest must list the skill or the item under \`announcements\`, a level must be from the skill's minimum (80 unless set otherwise) to 99 and higher than any this session already announced in that skill, and a drop's whole stack, priced by the server from the wiki's GE prices, must be worth at least the minimum (1M gp unless set otherwise). The message is written by the server; nothing the loader sends is posted as text. A refusal is normal (a level under the minimum, a cheap drop) and the loader should drop it quietly.
+					description: `Posts a level-up or a drop of the session's run to the official Discord achievements channel, mentioning the script's author. An anonymous post gives the exact level and is sent at once. A \`named\` post mentions the account, gives only the skill below 99, and is sent at a random time within the next hour so its timing can't be matched to the account; it is lost if the server restarts first. The server checks what it can: the session must be the account's own and still open, its revision's manifest must list the skill or the item under \`announcements\`, a level must be from the skill's minimum (80 unless set otherwise) to 99 and higher than any this session already announced in that skill, and a drop's whole stack, priced by the server from the wiki's GE prices, must be worth at least the minimum (1M gp unless set otherwise). The message is written by the server; nothing the loader sends is posted as text. A refusal is normal (a level under the minimum, a cheap drop) and the loader should drop it quietly.
 
 Rate limit: 30 per minute per user, and the database accepts 10 announcements an hour per account.`,
 					responses: authResponses({
-						200: { description: "`{ posted: true }`" },
+						200: { description: "`{ delayed }`: true when a named post waits to be sent." },
 						404: { description: "No open session of this account." },
 						422: {
 							description: "The body is invalid, or the achievement was refused; `error` says why."
 						},
 						429: { description: "You are rate limited, or announced the hourly limit already." },
-						502: { description: "Discord refused or didn't answer. The claim still counts." },
+						502: {
+							description:
+								"The item prices, the wiki or Discord couldn't be reached. A claim the database accepted still counts."
+						},
 						503: { description: "Announcements aren't set up on this server." }
 					})
 				}

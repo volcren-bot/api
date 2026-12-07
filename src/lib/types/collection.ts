@@ -185,7 +185,10 @@ export const AchievementBody = t.Union(
 					SKILLS.map((skill) => t.Literal(skill)),
 					{ description: "The skill, named as the game names it" }
 				),
-				level: t.Integer({ minimum: 1, maximum: 99, description: "The level reached" })
+				level: t.Integer({ minimum: 1, maximum: 99, description: "The level reached" }),
+				named: t.Boolean({
+					description: "Mention the account's Discord user instead of posting anonymously"
+				})
 			},
 			{ additionalProperties: false }
 		),
@@ -193,14 +196,17 @@ export const AchievementBody = t.Union(
 			{
 				kind: t.Literal("drop"),
 				item_id: t.Integer({ minimum: 1, maximum: MAX_INT, description: "The item's id" }),
-				quantity: t.Integer({ minimum: 1, maximum: MAX_INT, description: "How many dropped" })
+				quantity: t.Integer({ minimum: 1, maximum: MAX_INT, description: "How many dropped" }),
+				named: t.Boolean({
+					description: "Mention the account's Discord user instead of posting anonymously"
+				})
 			},
 			{ additionalProperties: false }
 		)
 	],
 	{
 		error:
-			"An achievement is a level ({ kind, skill, level }) or a drop ({ kind, item_id, quantity })."
+			"An achievement is a level ({ kind, skill, level, named }) or a drop ({ kind, item_id, quantity, named })."
 	}
 )
 

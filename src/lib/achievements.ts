@@ -13,6 +13,7 @@ const USER_AGENT = "VOLCREN-API achievement announcements (+https://volcren.com)
 const PRICES_EVERY_MS = 60 * 60 * 1000
 const PRICES_RETRY_MS = 5 * 60 * 1000
 const TIMEOUT_MS = 10_000
+const MAX_DELAY_MS = 60 * 60 * 1000
 const DISCORD_HOST = /^(canary\.|ptb\.)?discord(app)?\.com$/
 const SNOWFLAKE = /^\d{1,20}$/
 
@@ -58,7 +59,7 @@ export function trimValue(value: number) {
 }
 
 export interface Credits {
-	userDiscord: string
+	userDiscord: string | null
 	authorDiscord: string | null
 	authorName: string
 	title: string
@@ -74,8 +75,14 @@ function signature(credits: Credits) {
 	return `using VOLCREN's [${escapeMarkdown(credits.title)}](${link}) by **${author}**.`
 }
 
+function who(credits: Credits) {
+	return credits.userDiscord ? `**<@${credits.userDiscord}>**` : "A VOLCREN user"
+}
+
 export function levelMessage(credits: Credits, skill: string, level: number) {
-	return `**<@${credits.userDiscord}>** got **${level} ${skill}** ${signature(credits)}`
+	const reached =
+		credits.userDiscord && level < 99 ? `a level in **${skill}**` : `**${level} ${skill}**`
+	return `${who(credits)} got ${reached} ${signature(credits)}`
 }
 
 export function dropMessage(
@@ -90,7 +97,7 @@ export function dropMessage(
 			? `${/^[aeiou]/i.test(item) ? "an" : "a"} **${name}**`
 			: `**${quantity.toLocaleString("en-US")} × ${name}**`
 	const worth = value === null ? "" : ` worth **${trimValue(value)} GP**`
-	return `**<@${credits.userDiscord}>** got ${drop}${worth} ${signature(credits)}`
+	return `${who(credits)} got ${drop}${worth} ${signature(credits)}`
 }
 
 export function discordBody(content: string, credits: Credits) {
@@ -269,11 +276,12 @@ export async function announce(caller: Caller, sessionId: string, achievement: A
 	)
 	if (error) return fail(mapClaimError(error))
 	const row = data?.[0]
-	if (!row?.user_discord || !SNOWFLAKE.test(row.user_discord))
+	if (!row) return fail(internalError("The claim returned no row.", { user: caller.id }))
+	if (achievement.named && (!row.user_discord || !SNOWFLAKE.test(row.user_discord)))
 		return fail(internalError("The account has no Discord id to mention.", { user: caller.id }))
 
 	const credits: Credits = {
-		userDiscord: row.user_discord,
+		userDiscord: achievement.named ? row.user_discord : null,
 		authorDiscord: row.author_discord ?? null,
 		authorName: row.author_name ?? "unknown",
 		title: row.title,
@@ -283,7 +291,12 @@ export async function announce(caller: Caller, sessionId: string, achievement: A
 		achievement.kind === "level"
 			? levelMessage(credits, achievement.skill, achievement.level)
 			: dropMessage(credits, (item as Item).name, achievement.quantity, value)
-	const failed = await post(webhook, discordBody(content, credits))
+	const body = discordBody(content, credits)
+	if (achievement.named) {
+		setTimeout(() => void post(webhook, body), Math.random() * MAX_DELAY_MS)
+		return ok({ delayed: true })
+	}
+	const failed = await post(webhook, body)
 	if (failed) return fail({ code: 502, error: failed })
-	return ok({ posted: true as const })
+	return ok({ delayed: false })
 }
