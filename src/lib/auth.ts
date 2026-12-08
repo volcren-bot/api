@@ -15,7 +15,7 @@ export function bearerToken(header: string | undefined | null) {
 	return header?.match(/^Bearer (\S+)$/i)?.[1] ?? null
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function claimedId(token: string) {
 	try {

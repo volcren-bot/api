@@ -19,6 +19,9 @@ const supabaseAnon = createClient<Database>(
 	authOptions
 )
 
+export const signInClient = () =>
+	createClient<Database>(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, authOptions)
+
 /** The `scripts` schema as the user, so row level security decides what they can see. */
 export const userScripts = (accessToken: string) =>
 	createClient<Database>(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {

@@ -84,6 +84,9 @@ export const RedeemBody = t.Object({
 		description: "The share code, 64 hex digits"
 	})
 })
+export const ImpersonateBody = t.Object({
+	user: t.String({ minLength: 1, maxLength: 64, description: "The user's UUID or exact username" })
+})
 export const StartBody = t.Object({
 	script_id: t.String({ format: "uuid", error: "script_id must be a valid UUID." })
 })

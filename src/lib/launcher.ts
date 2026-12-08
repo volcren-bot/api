@@ -1,5 +1,14 @@
 import { fail, internalError, logError, ok, serverError, type Failure } from "./request"
-import { feedback, payments, scripts, stats, supabaseAdmin, userScripts } from "./supabase"
+import {
+	feedback,
+	payments,
+	profiles,
+	scripts,
+	signInClient,
+	stats,
+	supabaseAdmin,
+	userScripts
+} from "./supabase"
 import { reportedMinutes, roleAtLeast } from "./validation"
 import type {
 	ClientReportPayload,
@@ -8,7 +17,7 @@ import type {
 	StatsPayload
 } from "./types/collection"
 import { MAX_LISTED } from "./types/collection"
-import type { Caller } from "./auth"
+import { UUID, type Caller } from "./auth"
 import type { Json } from "./types/supabase"
 
 /** Bump when a launcher endpoint changes in a way old launchers can't handle. `GET /launcher/me` reports it. */
@@ -626,4 +635,47 @@ export async function reportClient(caller: Caller, report: ClientReportPayload) 
 	})
 	if (error) return fail(mapFeedbackError(error))
 	return ok({ report_id: data })
+}
+
+export async function impersonate(caller: Caller, user: string) {
+	if (caller.role !== "administrator") {
+		return fail({ code: 403, error: "Only administrators can log in as another user." })
+	}
+	const found = await profiles
+		.from("profiles")
+		.select("id, username")
+		.eq(UUID.test(user) ? "id" : "username", user)
+		.maybeSingle()
+	if (found.error) return serverError("Failed to look up the user.", found.error)
+	if (!found.data) return fail({ code: 404, error: `No user with the UUID or username ${user}.` })
+	const target = found.data
+
+	const logged = await profiles.rpc("log_impersonation", { p_admin: caller.id, p_user: target.id })
+	if (logged.error?.code === "42501") {
+		return fail({ code: 403, error: "Administrators can't be impersonated." })
+	}
+	if (logged.error) return serverError("Failed to record the login.", logged.error)
+
+	const account = await supabaseAdmin.auth.admin.getUserById(target.id)
+	const email = account.data.user?.email
+	if (account.error || !email) {
+		return fail({ code: 404, error: `${target.username} has no email to log in with.` })
+	}
+	const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email })
+	if (link.error) return serverError("Failed to create the login.", link.error)
+	const verified = await signInClient().auth.verifyOtp({
+		token_hash: link.data.properties.hashed_token,
+		type: "magiclink"
+	})
+	const session = verified.data.session
+	if (verified.error || !session)
+		return serverError("Failed to log in as the user.", verified.error)
+
+	console.log(`Admin ${caller.id} logged in as ${target.id} from the loader`)
+	return ok({
+		username: target.username,
+		access_token: session.access_token,
+		refresh_token: session.refresh_token,
+		expires_in: session.expires_in
+	})
 }

@@ -100,7 +100,8 @@ Requests with missing or invalid headers, params or body return \`422\`.`
 					description: "Metering of free agent runs from the loader's MCP server"
 				},
 				{ name: "Feedback", description: "Internal script scores and bug reports" },
-				{ name: "Revisions", description: "Type checks of script revisions" }
+				{ name: "Revisions", description: "Type checks of script revisions" },
+				{ name: "Admin", description: "Administrator tools" }
 			],
 			components: {
 				securitySchemes: {
