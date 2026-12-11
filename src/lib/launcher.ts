@@ -611,6 +611,7 @@ export async function reportSession(caller: Caller, sessionId: string, report: R
 		p_target: report.target,
 		p_description: report.description,
 		p_log: report.log ?? "",
+		p_agent_log: report.agent_log ?? "",
 		p_snapshot: (report.snapshot as Json | undefined) ?? null,
 		p_diagnostics: (report.diagnostics as Json | undefined) ?? null,
 		p_settings: (report.settings as Json | undefined) ?? null
@@ -630,6 +631,7 @@ export async function reportClient(caller: Caller, report: ClientReportPayload) 
 		p_target: "client",
 		p_description: report.description,
 		p_log: report.log ?? "",
+		p_agent_log: report.agent_log ?? "",
 		p_snapshot: (report.snapshot as Json | undefined) ?? null,
 		p_diagnostics: (report.diagnostics as Json | undefined) ?? null
 	})

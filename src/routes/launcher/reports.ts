@@ -20,7 +20,7 @@ export default (app: ElysiaApp) =>
 				detail: {
 					tags: ["Feedback"],
 					summary: "Report the client",
-					description: `Files a bug report or feature request about the client (loader, injector or agent) that belongs to no run, such as an injection that failed. Testers and moderators see it. \`description\` is required (at most 2000 characters); \`log\` is the loader's log (at most 256 KiB, send the tail), \`snapshot\` the game state as JSON (at most 48 KiB) and \`diagnostics\` the versions and optionally the system info (at most 12 KiB). Accepts bodies up to 512 KiB. The attachments are deleted after 90 days.
+					description: `Files a bug report or feature request about the client (loader, injector or agent) that belongs to no run, such as an injection that failed. Testers and moderators see it. \`description\` is required (at most 2000 characters); \`log\` is the loader's log and \`agent_log\` the agent's (at most 256 KiB each, send the tail), \`snapshot\` the game state as JSON (at most 48 KiB) and \`diagnostics\` the versions and optionally the system info (at most 12 KiB). Accepts bodies up to 768 KiB. The attachments are deleted after 90 days.
 
 Rate limit: 5 per minute per user, and the database accepts 5 new reports an hour per account across every kind of report.`,
 					responses: authResponses({

@@ -31,10 +31,10 @@ describe("bodyTooLarge", () => {
 	test("only a report may carry a big body", () => {
 		expect(bodyTooLarge("/launcher/sessions/x/heartbeat", String(64 * 1024))).toBe(false)
 		expect(bodyTooLarge("/launcher/sessions/x/heartbeat", String(64 * 1024 + 1))).toBe(true)
-		expect(bodyTooLarge("/launcher/sessions/x/report", String(512 * 1024))).toBe(false)
-		expect(bodyTooLarge("/launcher/sessions/x/report", String(512 * 1024 + 1))).toBe(true)
-		expect(bodyTooLarge("/launcher/reports", String(512 * 1024))).toBe(false)
-		expect(bodyTooLarge("/launcher/reports", String(512 * 1024 + 1))).toBe(true)
+		expect(bodyTooLarge("/launcher/sessions/x/report", String(768 * 1024))).toBe(false)
+		expect(bodyTooLarge("/launcher/sessions/x/report", String(768 * 1024 + 1))).toBe(true)
+		expect(bodyTooLarge("/launcher/reports", String(768 * 1024))).toBe(false)
+		expect(bodyTooLarge("/launcher/reports", String(768 * 1024 + 1))).toBe(true)
 	})
 
 	test("a missing or unreadable length is left to the server", () => {

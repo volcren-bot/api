@@ -26,7 +26,7 @@ export const ipRateLimit = (app: ElysiaApp, max: number) =>
 
 /** Request bodies are small, except a report, which carries a log. */
 const MAX_BODY_BYTES = 64 * 1024
-export const REPORT_BODY_BYTES = 512 * 1024
+export const REPORT_BODY_BYTES = 768 * 1024
 
 /** Whether a declared body length is over the limit for its path. A body without a length is left to the server's limit. */
 export function bodyTooLarge(path: string, contentLength: string | null) {

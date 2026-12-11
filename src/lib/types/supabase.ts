@@ -11,6 +11,7 @@ export type Database = {
     Tables: {
       reports: {
         Row: {
+          agent_log: string | null
           assigned_to: string | null
           created_at: string
           description: string
@@ -32,6 +33,7 @@ export type Database = {
         }
         ComputedFields: "can_manage_report" | "can_view_report"
         Insert: {
+          agent_log?: string | null
           assigned_to?: string | null
           created_at?: string
           description?: string
@@ -50,6 +52,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          agent_log?: string | null
           assigned_to?: string | null
           created_at?: string
           description?: string
@@ -130,6 +133,7 @@ export type Database = {
       }
       file_report: {
         Args: {
+          p_agent_log: string
           p_description: string
           p_diagnostics: Json
           p_kind: Database["feedback"]["Enums"]["report_kind"]
@@ -155,6 +159,7 @@ export type Database = {
           assignee: string
           created_at: string
           description: string
+          has_agent_log: boolean
           has_diagnostics: boolean
           has_log: boolean
           has_settings: boolean
@@ -209,6 +214,7 @@ export type Database = {
       }
       report_session: {
         Args: {
+          p_agent_log: string
           p_description: string
           p_diagnostics: Json
           p_kind: Database["feedback"]["Enums"]["report_kind"]

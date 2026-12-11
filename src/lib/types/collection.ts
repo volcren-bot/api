@@ -104,6 +104,12 @@ const ReportAttachments = {
 	log: t.Optional(
 		t.String({ maxLength: 262144, description: "The log, at most 256 KiB; keep the tail" })
 	),
+	agent_log: t.Optional(
+		t.String({
+			maxLength: 262144,
+			description: "The log of the agent in the game client, at most 256 KiB; keep the tail"
+		})
+	),
 	snapshot: t.Optional(
 		t.Record(t.String(), t.Unknown(), {
 			description: "Game state when it happened, at most 48 KiB as JSON"
