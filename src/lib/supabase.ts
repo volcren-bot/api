@@ -22,12 +22,17 @@ const supabaseAnon = createClient<Database>(
 export const signInClient = () =>
 	createClient<Database>(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, authOptions)
 
-/** The `scripts` schema as the user, so row level security decides what they can see. */
-export const userScripts = (accessToken: string) =>
+const asUser = (accessToken: string) =>
 	createClient<Database>(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
 		...authOptions,
 		global: { headers: { Authorization: `Bearer ${accessToken}` } }
-	}).schema("scripts")
+	})
+
+/** The `scripts` schema as the user, so row level security decides what they can see. */
+export const userScripts = (accessToken: string) => asUser(accessToken).schema("scripts")
+
+/** The `info` schema as the user, so they see and mark read only their own messages. */
+export const userInfo = (accessToken: string) => asUser(accessToken).schema("info")
 
 export async function verifyToken(accessToken: string) {
 	const { data, error } = await supabaseAnon.auth.getClaims(accessToken)

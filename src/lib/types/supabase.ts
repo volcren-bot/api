@@ -336,6 +336,40 @@ export type Database = {
         }
         Relationships: []
       }
+      messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: number
+          microcredits: number
+          read_at: string | null
+          sent_by: string | null
+          title: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: never
+          microcredits?: number
+          read_at?: string | null
+          sent_by?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: never
+          microcredits?: number
+          read_at?: string | null
+          sent_by?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -344,6 +378,17 @@ export type Database = {
       accept_terms: {
         Args: { p_kind: Database["info"]["Enums"]["kind"]; p_version: number }
         Returns: undefined
+      }
+      read_messages: { Args: { p_up_to: number }; Returns: number }
+      send_message: {
+        Args: {
+          p_admin: string
+          p_body: string
+          p_microcredits: number
+          p_title: string
+          p_user: string
+        }
+        Returns: number
       }
     }
     Enums: {

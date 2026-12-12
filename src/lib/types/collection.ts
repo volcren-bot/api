@@ -91,6 +91,10 @@ export const StartBody = t.Object({
 	script_id: t.String({ format: "uuid", error: "script_id must be a valid UUID." })
 })
 
+export const ReadMessagesBody = t.Object({
+	up_to: t.Integer({ minimum: 1, description: "The newest message id the inbox showed" })
+})
+
 export const ScoreBody = t.Object({
 	score: t.Integer({ minimum: 1, maximum: 10, description: "1 (worst) to 10 (best)" })
 })

@@ -7,6 +7,7 @@ import {
 	signInClient,
 	stats,
 	supabaseAdmin,
+	userInfo,
 	userScripts
 } from "./supabase"
 import { reportedMinutes, roleAtLeast } from "./validation"
@@ -25,6 +26,7 @@ export const API_VERSION = 3
 const HEARTBEAT_SECONDS = 60
 const SIGNED_URL_SECONDS = 60
 const ACCESS_CHECK_BATCH = 25
+const MESSAGES_LISTED = 50
 
 /** The unit `extra_session_fee` is quoted in: microcredits per 30 days of running (payments.minutes_per_month). */
 const MINUTES_PER_MONTH = 30 * 24 * 60
@@ -680,4 +682,26 @@ export async function impersonate(caller: Caller, user: string) {
 		refresh_token: session.refresh_token,
 		expires_in: session.expires_in
 	})
+}
+
+/** The caller's newest messages and how many of all their messages are unread. */
+export async function listMessages(caller: Caller) {
+	const info = userInfo(caller.token)
+	const [list, unread] = await Promise.all([
+		info
+			.from("messages")
+			.select("id, title, body, microcredits, created_at, read_at")
+			.order("id", { ascending: false })
+			.limit(MESSAGES_LISTED),
+		info.from("messages").select("id", { count: "exact", head: true }).is("read_at", null)
+	])
+	if (list.error) return serverError("Failed to load your messages.", list.error)
+	if (unread.error) return serverError("Failed to count your unread messages.", unread.error)
+	return ok({ messages: list.data, unread: unread.count ?? 0 })
+}
+
+export async function readMessages(caller: Caller, upTo: number) {
+	const { data, error } = await userInfo(caller.token).rpc("read_messages", { p_up_to: upTo })
+	if (error) return serverError("Failed to mark your messages read.", error)
+	return ok({ read: data })
 }
