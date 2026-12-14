@@ -101,7 +101,7 @@ Every revision is type-checked against the SDK of the newest client release befo
 
 ### Agent sessions
 
-Runs from the loader's MCP server are free, but the time they take is metered per account so that pricing can later be decided from data. They are never billed and need no balance. The loader starts an agent session for each run, heartbeats every `heartbeat_seconds` while it runs, and ends it when the run stops. Each heartbeat, and the end, adds the time since the previous one to the session's active seconds, capped at twice `heartbeat_seconds`, so a stalled loader is not counted past the cap. A session without a heartbeat for 5 minutes is ended by the same sweep as script sessions, without counting that gap. `ended: true` means the session was already over and the loader starts a new one. An account can have 8 open at once (`429` past that).
+The scripts an agent writes and runs through the loader's MCP server are free, but the time they take is metered per account so that pricing can later be decided from data. They are never billed and need no balance. The loader starts an agent session for each run, heartbeats every `heartbeat_seconds` while it runs, and ends it when the run stops. Each heartbeat, and the end, adds the time since the previous one to the session's active seconds, capped at twice `heartbeat_seconds`, so a stalled loader is not counted past the cap. A session without a heartbeat for 5 minutes is ended by the same sweep as script sessions, without counting that gap. `ended: true` means the session was already over and the loader starts a new one. An account can have 8 open at once (`429` past that).
 
 ### Stats
 
