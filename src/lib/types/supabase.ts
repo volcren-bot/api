@@ -9,6 +9,67 @@ export type Json =
 export type Database = {
   feedback: {
     Tables: {
+      report_messages: {
+        Row: {
+          author_id: string | null
+          body: string | null
+          created_at: string
+          id: number
+          report_id: string
+          status: Database["feedback"]["Enums"]["report_status"] | null
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: never
+          report_id: string
+          status?: Database["feedback"]["Enums"]["report_status"] | null
+        }
+        Update: {
+          author_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: never
+          report_id?: string
+          status?: Database["feedback"]["Enums"]["report_status"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_messages_report_id_fkey"
+            columns: ["report_id"]
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_unread: {
+        Row: {
+          message_id: number
+          report_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          message_id: number
+          report_id: string
+          user_id: string
+        }
+        Update: {
+          message_id?: number
+          report_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_unread_report_id_fkey"
+            columns: ["report_id"]
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reports: {
         Row: {
           agent_log: string | null
@@ -30,8 +91,12 @@ export type Database = {
           user_id: string
           can_manage_report: boolean | null
           can_view_report: boolean | null
+          report_watchers: string[] | null
         }
-        ComputedFields: "can_manage_report" | "can_view_report"
+        ComputedFields:
+          | "can_manage_report"
+          | "can_view_report"
+          | "report_watchers"
         Insert: {
           agent_log?: string | null
           assigned_to?: string | null
@@ -145,6 +210,19 @@ export type Database = {
         }
         Returns: string
       }
+      is_answered: { Args: { p_report: string }; Returns: boolean }
+      list_messages: {
+        Args: { p_report: string }
+        Returns: {
+          author_id: string
+          body: string
+          by_script_author: boolean
+          created_at: string
+          id: number
+          status: Database["feedback"]["Enums"]["report_status"]
+          username: string
+        }[]
+      }
       list_reports: {
         Args: {
           p_id?: string
@@ -153,6 +231,7 @@ export type Database = {
           p_search?: string
           p_statuses?: Database["feedback"]["Enums"]["report_status"][]
           p_targets?: Database["feedback"]["Enums"]["report_target"][]
+          p_unread?: boolean
         }
         Returns: {
           assigned_to: string
@@ -173,6 +252,7 @@ export type Database = {
           session_id: string
           status: Database["feedback"]["Enums"]["report_status"]
           target: Database["feedback"]["Enums"]["report_target"]
+          unread_message: number
           updated_at: string
           user_id: string
           username: string
@@ -185,6 +265,19 @@ export type Database = {
           role: Database["profiles"]["Enums"]["roles"]
           username: string
         }[]
+      }
+      mark_unread: {
+        Args: {
+          p_except: string
+          p_message: number
+          p_report: string
+          p_users: string[]
+        }
+        Returns: undefined
+      }
+      post_message: {
+        Args: { p_body: string; p_report: string }
+        Returns: number
       }
       recent_session: {
         Args: { p_session: string; p_user: string }
@@ -199,8 +292,10 @@ export type Database = {
       recent_sessions: {
         Args: { p_user: string }
         Returns: {
+          bug_answered: boolean
           bug_reported: boolean
           ended_at: string
+          feature_answered: boolean
           feature_requested: boolean
           revision: number
           scorable: boolean
@@ -226,6 +321,15 @@ export type Database = {
           p_user: string
         }
         Returns: string
+      }
+      report_watchers: {
+        Args: {
+          r: Omit<
+            Database["feedback"]["Tables"]["reports"]["Row"],
+            Database["feedback"]["Tables"]["reports"]["ComputedFields"]
+          >
+        }
+        Returns: string[]
       }
       score_session: {
         Args: { p_score: number; p_session: string; p_user: string }

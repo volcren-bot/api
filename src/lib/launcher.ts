@@ -7,6 +7,7 @@ import {
 	signInClient,
 	stats,
 	supabaseAdmin,
+	userFeedback,
 	userInfo,
 	userScripts
 } from "./supabase"
@@ -684,20 +685,24 @@ export async function impersonate(caller: Caller, user: string) {
 	})
 }
 
-/** The caller's newest messages and how many of all their messages are unread. */
+/** The caller's newest messages, how many of all their messages are unread and how many reports have something new for them. */
 export async function listMessages(caller: Caller) {
 	const info = userInfo(caller.token)
-	const [list, unread] = await Promise.all([
+	const [list, unread, reports] = await Promise.all([
 		info
 			.from("messages")
 			.select("id, title, body, microcredits, created_at, read_at")
 			.order("id", { ascending: false })
 			.limit(MESSAGES_LISTED),
-		info.from("messages").select("id", { count: "exact", head: true }).is("read_at", null)
+		info.from("messages").select("id", { count: "exact", head: true }).is("read_at", null),
+		userFeedback(caller.token)
+			.from("report_unread")
+			.select("report_id", { count: "exact", head: true })
 	])
 	if (list.error) return serverError("Failed to load your messages.", list.error)
 	if (unread.error) return serverError("Failed to count your unread messages.", unread.error)
-	return ok({ messages: list.data, unread: unread.count ?? 0 })
+	if (reports.error) return serverError("Failed to count your unread reports.", reports.error)
+	return ok({ messages: list.data, unread: unread.count ?? 0, unread_reports: reports.count ?? 0 })
 }
 
 export async function readMessages(caller: Caller, upTo: number) {

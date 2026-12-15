@@ -34,6 +34,8 @@ export const userScripts = (accessToken: string) => asUser(accessToken).schema("
 /** The `info` schema as the user, so they see and mark read only their own messages. */
 export const userInfo = (accessToken: string) => asUser(accessToken).schema("info")
 
+export const userFeedback = (accessToken: string) => asUser(accessToken).schema("feedback")
+
 export async function verifyToken(accessToken: string) {
 	const { data, error } = await supabaseAnon.auth.getClaims(accessToken)
 	return (!error && data?.claims.sub) || null

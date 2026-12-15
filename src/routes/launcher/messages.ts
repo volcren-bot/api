@@ -14,8 +14,8 @@ export default (app: ElysiaApp) =>
 				tags: ["Account"],
 				summary: "Messages",
 				description:
-					"The account's 50 newest messages from the VOLCREN team, newest first, and `unread`, how many of all its messages are unread. A message's `microcredits` were added to the balance when it was sent. The website shows the same inbox. Rate limit: 60 requests per minute per IP.",
-				responses: authResponses({ 200: { description: "`{ messages, unread }`" } })
+					"The account's 50 newest messages from the VOLCREN team, newest first, and `unread`, how many of all its messages are unread. A message's `microcredits` were added to the balance when it was sent. The website shows the same inbox. `unread_reports` is how many bug reports and feature requests have something the account hasn't seen on the website. Rate limit: 60 requests per minute per IP.",
+				responses: authResponses({ 200: { description: "`{ messages, unread, unread_reports }`" } })
 			}
 		})
 		.post("read", async ({ caller, body }) => reply(await readMessages(caller, body.up_to)), {
