@@ -932,6 +932,16 @@ export type Database = {
         Args: { p_amount: number; p_note: string; p_user: string }
         Returns: number
       }
+      payment_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          bonus: number
+          month: string
+          payers: number
+          payments: number
+        }[]
+      }
       post_credits: {
         Args: {
           p_actor?: string
@@ -960,6 +970,20 @@ export type Database = {
           p_user: string
         }
         Returns: number
+      }
+      referral_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          earned: number
+          eligible: number
+          gifts: number
+          invited: number
+          paid: number
+          payers: number
+          qualified: number
+          referrer: string
+          referrers: number
+        }[]
       }
       required_balance:
         | { Args: { p_price: number }; Returns: number }
