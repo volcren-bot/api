@@ -92,7 +92,19 @@ export const StartBody = t.Object({
 })
 
 export const ReadMessagesBody = t.Object({
-	up_to: t.Integer({ minimum: 1, description: "The newest message id the inbox showed" })
+	up_to: t.Integer({ minimum: 1, description: "The highest `activity` the inbox showed" })
+})
+
+export const MessageParams = t.Object({
+	id: t.Numeric({ minimum: 1, multipleOf: 1, error: "ID must be a message id." })
+})
+
+export const MessageReplyBody = t.Object({
+	body: t.String({
+		minLength: 1,
+		maxLength: 4000,
+		description: "The reply, at most 4000 characters"
+	})
 })
 
 export const ScoreBody = t.Object({

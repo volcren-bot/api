@@ -440,34 +440,81 @@ export type Database = {
         }
         Relationships: []
       }
+      message_replies: {
+        Row: {
+          author_id: string | null
+          body: string
+          created_at: string
+          from_team: boolean
+          id: number
+          message_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string | null
+          body: string
+          created_at?: string
+          from_team: boolean
+          id?: never
+          message_id: number
+        }
+        Update: {
+          author_id?: string | null
+          body?: string
+          created_at?: string
+          from_team?: boolean
+          id?: never
+          message_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_replies_message_id_fkey"
+            columns: ["message_id"]
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
+          activity: number
           body: string
+          closed_at: string | null
+          conversation: boolean
           created_at: string
           id: number
           microcredits: number
           read_at: string | null
+          sender_unread: number | null
           sent_by: string | null
           title: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          activity?: number
           body: string
+          closed_at?: string | null
+          conversation?: boolean
           created_at?: string
           id?: never
           microcredits?: number
           read_at?: string | null
+          sender_unread?: number | null
           sent_by?: string | null
           title: string
           user_id: string
         }
         Update: {
+          activity?: number
           body?: string
+          closed_at?: string | null
+          conversation?: boolean
           created_at?: string
           id?: never
           microcredits?: number
           read_at?: string | null
+          sender_unread?: number | null
           sent_by?: string | null
           title?: string
           user_id?: string
@@ -483,11 +530,28 @@ export type Database = {
         Args: { p_kind: Database["info"]["Enums"]["kind"]; p_version: number }
         Returns: undefined
       }
+      answer_message: {
+        Args: { p_admin: string; p_body: string; p_message: number }
+        Returns: number
+      }
+      close_conversation: {
+        Args: { p_admin: string; p_closed: boolean; p_message: number }
+        Returns: undefined
+      }
       read_messages: { Args: { p_up_to: number }; Returns: number }
+      read_replies: {
+        Args: { p_admin: string; p_message: number; p_up_to: number }
+        Returns: boolean
+      }
+      reply_message: {
+        Args: { p_body: string; p_message: number }
+        Returns: number
+      }
       send_message: {
         Args: {
           p_admin: string
           p_body: string
+          p_conversation: boolean
           p_microcredits: number
           p_title: string
           p_user: string

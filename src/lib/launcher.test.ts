@@ -133,6 +133,28 @@ describe("mapFeedbackError", () => {
 	})
 })
 
+describe("mapReplyError", () => {
+	test("maps the reply function's errors to the statuses the launcher expects", () => {
+		expect(launcher.mapReplyError({ code: "P0002" }).code).toBe(404)
+		expect(launcher.mapReplyError({ code: "55000" }).code).toBe(409)
+		expect(launcher.mapReplyError({ code: "42501" }).code).toBe(403)
+		expect(launcher.mapReplyError({ code: "23514" }).code).toBe(422)
+		expect(launcher.mapReplyError({ code: "XX000", message: "boom" }).code).toBe(500)
+	})
+
+	test("tells a full conversation from too many replies", () => {
+		expect(launcher.mapReplyError({ code: "54000", message: "this conversation is full" })).toEqual(
+			{
+				code: 429,
+				error: "This conversation is full."
+			}
+		)
+		expect(
+			launcher.mapReplyError({ code: "54000", message: "too many replies" }).error
+		).toStartWith("You've sent 30 replies")
+	})
+})
+
 test("jsonBytes measures an attachment as the text it was sent as", () => {
 	expect(launcher.jsonBytes(undefined)).toBe(0)
 	expect(launcher.jsonBytes({ a: 1 })).toBe(7)

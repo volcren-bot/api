@@ -685,14 +685,17 @@ export async function impersonate(caller: Caller, user: string) {
 	})
 }
 
-/** The caller's newest messages, how many of all their messages are unread and how many reports have something new for them. */
+/** The caller's messages with the newest activity and their replies, how many of all their messages are unread and how many reports have something new for them. */
 export async function listMessages(caller: Caller) {
 	const info = userInfo(caller.token)
 	const [list, unread, reports] = await Promise.all([
 		info
 			.from("messages")
-			.select("id, title, body, microcredits, created_at, read_at")
-			.order("id", { ascending: false })
+			.select(
+				"id, title, body, microcredits, created_at, read_at, conversation, closed_at, activity, replies:message_replies(id, from_team, body, created_at)"
+			)
+			.order("activity", { ascending: false })
+			.order("id", { referencedTable: "message_replies", ascending: true })
 			.limit(MESSAGES_LISTED),
 		info.from("messages").select("id", { count: "exact", head: true }).is("read_at", null),
 		userFeedback(caller.token)
@@ -709,4 +712,36 @@ export async function readMessages(caller: Caller, upTo: number) {
 	const { data, error } = await userInfo(caller.token).rpc("read_messages", { p_up_to: upTo })
 	if (error) return serverError("Failed to mark your messages read.", error)
 	return ok({ read: data })
+}
+
+export function mapReplyError(error: { code?: string; message?: string }): Failure {
+	switch (error.code) {
+		case "P0002":
+			return { code: 404, error: "This message takes no replies." }
+		case "55000":
+			return { code: 409, error: "This conversation is closed." }
+		case "54000":
+			return {
+				code: 429,
+				error:
+					error.message === "this conversation is full"
+						? "This conversation is full."
+						: "You've sent 30 replies in the last 10 minutes. Try again later."
+			}
+		case "42501":
+			return { code: 403, error: "This account is banned." }
+		case "23514":
+			return { code: 422, error: "Write a reply of up to 4000 characters." }
+		default:
+			return internalError("The reply couldn't be sent.", error)
+	}
+}
+
+export async function replyMessage(caller: Caller, messageId: number, body: string) {
+	const { data, error } = await userInfo(caller.token).rpc("reply_message", {
+		p_message: messageId,
+		p_body: body
+	})
+	if (error) return fail(mapReplyError(error))
+	return ok({ id: data })
 }
