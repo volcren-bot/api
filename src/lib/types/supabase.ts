@@ -344,6 +344,16 @@ export type Database = {
           histogram: number[]
         }[]
       }
+      script_scores: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          average: number
+          count: number
+          script_id: string
+          title: string
+          url: string
+        }[]
+      }
       submit_report: {
         Args: {
           p_description: string
