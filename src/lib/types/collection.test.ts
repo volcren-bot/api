@@ -27,7 +27,7 @@ describe("ScriptsQuery", () => {
 	})
 
 	test("rejects a page that isn't whole numbers in range", async () => {
-		for (const search of ["?offset=-1", "?offset=1.5", "?limit=0", "?limit=201", "?offset=x"])
+		for (const search of ["?offset=-1", "?offset=1.5", "?limit=0", "?limit=501", "?offset=x"])
 			expect((await parse(search)).status).toBe(422)
 	})
 })

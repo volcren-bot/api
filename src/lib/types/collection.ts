@@ -13,7 +13,7 @@ export const AuthHeaders = t.Object({
 	})
 })
 
-export const MAX_LISTED = 200
+export const MAX_LISTED = 500
 
 export const ScriptsQuery = t.Object({
 	q: t.Optional(t.String({ maxLength: 100, description: "Search the title and description" })),
