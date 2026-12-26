@@ -1881,7 +1881,6 @@ export type Database = {
         Returns: boolean
       }
       is_premium: { Args: { script_id: string }; Returns: boolean }
-      is_reviewable: { Args: { script_id: string }; Returns: boolean }
       is_stage: {
         Args: {
           script_id: string
