@@ -30,7 +30,7 @@ Every endpoint except `GET /` takes `Authorization: Bearer <supabase access toke
 | Status | Meaning                                                                             |
 | ------ | ----------------------------------------------------------------------------------- |
 | 401    | Token missing, invalid or expired: refresh it and retry once.                       |
-| 402    | Not enough credits to start. Body has `required`.                                   |
+| 402    | Not enough CREDIT to start. Body has `required`.                                    |
 | 403    | Banned or deleted account, or no access to the script.                              |
 | 404    | No such session for this account (other people's sessions look the same).           |
 | 409    | No live revision, or a share code that can't be used.                               |

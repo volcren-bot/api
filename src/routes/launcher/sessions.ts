@@ -48,7 +48,7 @@ export default (app: ElysiaApp) =>
 Rate limit: 10 starts per minute per user.`,
 					responses: authResponses({
 						200: { description: "Session started" },
-						402: { description: "Not enough credits. Includes `required`, the balance needed." },
+						402: { description: "Not enough CREDIT. Includes `required`, the balance needed." },
 						403: { description: "No access to this script, or the account is banned." },
 						409: { description: "The script has no live revision." },
 						502: { description: "The script files couldn't be prepared. Nothing was billed." }

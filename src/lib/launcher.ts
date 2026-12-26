@@ -192,8 +192,7 @@ export function mapStartError(error: { code?: string; message?: string }): Failu
 			code: 403,
 			error: "You don't have access to this script, it's unavailable, or your account is banned."
 		}
-	if (error.code === "23514")
-		return { code: 402, error: "Not enough credits to start this script." }
+	if (error.code === "23514") return { code: 402, error: "Not enough CREDIT to start this script." }
 	if (error.message?.includes("no live revision"))
 		return { code: 409, error: "This script has no live revision yet." }
 	if (error.code === "55000")
