@@ -1812,6 +1812,7 @@ export type Database = {
         | { Args: { accesser_id: string; script_id: string }; Returns: boolean }
         | { Args: { script_id: string }; Returns: boolean }
       can_create_script: { Args: Record<PropertyKey, never>; Returns: boolean }
+      can_read_code: { Args: { script_id: string }; Returns: boolean }
       can_upload: { Args: { object_name: string }; Returns: boolean }
       can_view: {
         Args: { script_id: string; viewer_id: string }
@@ -1874,10 +1875,6 @@ export type Database = {
             Database["scripts"]["Tables"]["scripts"]["ComputedFields"]
           >
         }
-        Returns: boolean
-      }
-      is_object_author: {
-        Args: { object_name: string; user_id: string }
         Returns: boolean
       }
       is_premium: { Args: { script_id: string }; Returns: boolean }
