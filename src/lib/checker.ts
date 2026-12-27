@@ -370,12 +370,27 @@ function serially<T>(task: () => Promise<T>): Promise<T> {
 	return next
 }
 
+function stopwatch() {
+	const laps: string[] = []
+	let last = performance.now()
+	return {
+		laps,
+		lap(name: string) {
+			const now = performance.now()
+			laps.push(`${name} ${((now - last) / 1000).toFixed(1)} s`)
+			last = now
+		}
+	}
+}
+
 export function checkRevision(
 	scriptId: string,
 	revision: number,
 	{ release: given, requested = false }: { release?: Release; requested?: boolean } = {}
 ): Promise<CheckResult> {
-	return serially(async () => {
+	const watch = stopwatch()
+	const check = async () => {
+		watch.lap("queue")
 		const { data: version, error } = await scripts
 			.from("versions")
 			.select("files")
@@ -391,8 +406,11 @@ export function checkRevision(
 		})
 		if (registerErr)
 			throw new Error(`couldn't register injector ${release.version}: ${registerErr.message}`)
+		watch.lap("release")
 		const sources = await revisionSources(scriptId, revision, version.files)
+		watch.lap(`${sources.length} files`)
 		const problems = capProblems(await analyze(release, sources))
+		watch.lap("tools")
 		const { error: recordErr } = await scripts.rpc("record_check", {
 			p_script: scriptId,
 			p_revision: revision,
@@ -401,6 +419,12 @@ export function checkRevision(
 			p_requested: requested
 		})
 		if (recordErr) throw new Error(`couldn't record the check: ${recordErr.message}`)
+		watch.lap("record")
 		return { injector: release.version, problems }
-	})
+	}
+	return serially(() =>
+		check().finally(() => {
+			console.log(`check of revision ${revision} of ${scriptId}: ${watch.laps.join(", ")}`)
+		})
+	)
 }

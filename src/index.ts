@@ -124,10 +124,13 @@ app.use(
 	})
 )
 
+const IDLE_TIMEOUT_SECONDS = 180
+
 app.listen({
 	hostname: process.env.HOST ?? "0.0.0.0",
 	port: process.env.PORT ?? 3000,
-	maxRequestBodySize: REPORT_BODY_BYTES
+	maxRequestBodySize: REPORT_BODY_BYTES,
+	idleTimeout: IDLE_TIMEOUT_SECONDS
 })
 
 export type ElysiaApp = typeof app
