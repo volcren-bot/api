@@ -29,7 +29,6 @@ export function claimedId(token: string) {
 
 const invalidSession = () => fail({ code: 401, error: "Your session is invalid or has expired." })
 
-/** 401 is retryable after a refresh, 403 is not. */
 export async function authenticate(header: string | undefined | null): Promise<Outcome<Caller>> {
 	const token = bearerToken(header)
 	if (!token) return fail({ code: 401, error: "Missing access token." })
@@ -53,7 +52,6 @@ export async function authenticate(header: string | undefined | null): Promise<O
 	return ok({ id, token, username: data.username, avatar: data.avatar, role: data.role })
 }
 
-/** `auth: true` on a route requires the bearer header and hands the handler the `caller`. */
 export const auth = new Elysia({ name: "auth" }).macro({
 	auth: {
 		headers: AuthHeaders,

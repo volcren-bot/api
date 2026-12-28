@@ -21,7 +21,6 @@ app.onAfterResponse((response) => {
 	console.log(`[${timestamp}]: [${set.status}] ${userAgent} ${ip} - ${request.method} ${path}`)
 })
 
-// Bug reports carry a script log, everything else stays small; Bun's limit is per server, so the rest is checked here.
 app.onRequest(({ request, set }) => {
 	if (bodyTooLarge(new URL(request.url).pathname, request.headers.get("content-length"))) {
 		set.status = 413
@@ -29,7 +28,6 @@ app.onRequest(({ request, set }) => {
 	}
 })
 
-// Every error is JSON `{ error }` so the launcher can read it.
 app.onError(({ code, error, set }) => {
 	if (code === "VALIDATION") {
 		set.status = 422
@@ -46,11 +44,9 @@ app.onError(({ code, error, set }) => {
 
 app.use(cors())
 
-// The OpenAPI plugin has no favicon option, so the docs page links to the webapp's icon.
 const FAVICON_URL = "https://volcren.com/favicon.svg"
 const FAVICON_ICO_URL = "https://volcren.com/favicon.ico"
 
-// Browsers request /favicon.ico on their own, so send them to the webapp's copy.
 app.get("/favicon.ico", ({ redirect }) => redirect(FAVICON_ICO_URL, 301), {
 	detail: { hide: true }
 })

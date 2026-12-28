@@ -50,7 +50,6 @@ export const ScriptsQuery = t.Object({
 
 export type ScriptsFilter = Static<typeof ScriptsQuery>
 
-/** The documented answers of a signed-in endpoint: the ones every such endpoint gives, then its own. */
 export const authResponses = (own: Record<number, { description: string }>) => ({
 	401: { description: "The token is missing, invalid or expired. Refresh it and retry." },
 	403: { description: "The account is banned or deleted." },

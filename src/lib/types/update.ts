@@ -7,7 +7,6 @@ const url =
 const outputPath = join(__dirname, "supabase.ts")
 const credentials = `${process.env.BASIC_AUTH_USER}:${process.env.BASIC_AUTH_PASS}`
 
-// Fetched before anything is written, so a failed request leaves the old types in place.
 const response = await fetch(url, {
 	headers: {
 		accept: "application/json",

@@ -22,19 +22,16 @@ import { MAX_LISTED } from "./types/collection"
 import { UUID, type Caller } from "./auth"
 import type { Json } from "./types/supabase"
 
-/** Bump when a launcher endpoint changes in a way old launchers can't handle. `GET /launcher/me` reports it. */
 export const API_VERSION = 3
 const HEARTBEAT_SECONDS = 60
 const SIGNED_URL_SECONDS = 60
 const ACCESS_CHECK_BATCH = 25
 const MESSAGES_LISTED = 50
 
-/** The unit `extra_session_fee` is quoted in: microcredits per 30 days of running (payments.minutes_per_month). */
 const MINUTES_PER_MONTH = 30 * 24 * 60
 
 const COVERS_URL = `${process.env.SUPABASE_URL}/storage/v1/object/public/imgs/scripts`
 
-/** The folder a revision's files live in, in the `scripts` bucket. */
 export const revisionFolder = (scriptId: string, revision: number) =>
 	`${scriptId}/${String(revision).padStart(9, "0")}`
 
@@ -44,7 +41,6 @@ const canAccess = (userId: string, scriptId: string) =>
 const canView = (userId: string, scriptId: string) =>
 	scripts.rpc("can_view", { viewer_id: userId, script_id: scriptId })
 
-/** What starting the script would cost the user now: price, the rank the session would take, its fee and the balance needed. */
 const quote = (userId: string, scriptId: string) =>
 	payments.rpc("session_quote", { p_user: userId, p_script: scriptId })
 
@@ -80,7 +76,6 @@ export async function getMe(caller: Caller) {
 		microcredits,
 		min_balance_minutes: config.data.min_balance_minutes,
 		open_sessions: open.count ?? 0,
-		// Tester+ pay no fee; the database decides, this is what it would charge everyone else
 		extra_session_fee: roleAtLeast(caller.role, "tester") ? 0 : config.data.extra_session_fee,
 		minutes_per_month: MINUTES_PER_MONTH,
 		api_version: API_VERSION
@@ -93,7 +88,6 @@ const LIST_COLUMNS =
 const one = <T>(value: T | T[] | null): T | null =>
 	Array.isArray(value) ? (value[0] ?? null) : value
 
-/** Lists official and community scripts the account sees; `community` (tester+) lists only community ones. */
 export async function listScripts(
 	caller: Caller,
 	{ q = "", category, community = false, offset = 0, limit = MAX_LISTED }: ScriptsFilter
@@ -171,7 +165,6 @@ export async function listScripts(
 	})
 }
 
-/** Asks `scripts.can_access` instead of duplicating its stage, role and balance rules. */
 async function checkAccess(userId: string, ids: string[]) {
 	const result = new Map<string, boolean>()
 	for (let i = 0; i < ids.length; i += ACCESS_CHECK_BATCH) {
@@ -185,7 +178,6 @@ async function checkAccess(userId: string, ids: string[]) {
 	return result
 }
 
-/** Maps what `payments.start_session` raises to an HTTP answer. */
 export function mapStartError(error: { code?: string; message?: string }): Failure {
 	if (error.code === "42501")
 		return {
@@ -204,7 +196,6 @@ export function mapStartError(error: { code?: string; message?: string }): Failu
 	return internalError("Failed to start the session.", error)
 }
 
-/** Maps the database's redemption status to an HTTP failure; `ok` is not one. */
 const REDEEM_FAILURES: Record<string, Failure> = {
 	invalid: { code: 404, error: "This share code is not valid.", reason: "invalid" },
 	expired: { code: 410, error: "This share code has expired.", reason: "expired" },
@@ -225,7 +216,6 @@ const REDEEM_FAILURES: Record<string, Failure> = {
 export const redeemFailure = (status: string): Failure | null =>
 	status === "ok" ? null : (REDEEM_FAILURES[status] ?? REDEEM_FAILURES.invalid)
 
-/** Redeems a share code as the caller, marking it used and adding the grant in one step. */
 export async function redeemCode(caller: Caller, code: string) {
 	const { data, error } = await userScripts(caller.token).rpc("redeem_share_code", { p_code: code })
 	if (error)
@@ -261,7 +251,6 @@ export async function startSession(caller: Caller, scriptId: string) {
 	if (!started) return serverError("start_session returned nothing.")
 
 	const folder = revisionFolder(scriptId, started.revision)
-	// Older revisions are plain and have no key.
 	const [{ data: signed, error: signErr }, { data: keyRow, error: keyErr }, { data: price }] =
 		await Promise.all([
 			supabaseAdmin.storage.from("scripts").createSignedUrls(
@@ -277,7 +266,6 @@ export async function startSession(caller: Caller, scriptId: string) {
 			payments.from("sessions").select("price").eq("id", started.session_id).single()
 		])
 	if (signErr || keyErr || signed.some((entry) => entry.error || !entry.signedUrl)) {
-		// Don't bill for a session the launcher can't use.
 		await stopSession(started.session_id)
 		return fail({
 			code: 502,
@@ -300,10 +288,8 @@ export async function startSession(caller: Caller, scriptId: string) {
 	})
 }
 
-/** Strips PostgREST's `\x` bytea prefix. */
 export const hexKey = (bytea: string) => bytea.replace(/^\\x/, "")
 
-/** Adds the balance needed when credits refused the start; `can_access` refuses those as a 403 too. */
 async function withRequired(userId: string, scriptId: string, failure: Failure): Promise<Failure> {
 	if (failure.code === 402)
 		return { ...failure, required: (await quote(userId, scriptId)).data?.[0]?.required }
@@ -316,7 +302,6 @@ async function withRequired(userId: string, scriptId: string, failure: Failure):
 		getMicrocredits(userId)
 	])
 	const required = quoted.data?.[0]?.required ?? 0
-	// A runnable script is never refused for credits.
 	if (runnable.data === true || visible.data !== true || required <= 0 || microcredits >= required)
 		return failure
 	return { ...mapStartError({ code: "23514" }), required }
@@ -382,17 +367,14 @@ export async function getContent(caller: Caller, scriptId: string) {
 	return contentReply(data)
 }
 
-/** The rank a running session holds now and the fee it accrues at it, in microcredits per 30 days. */
 async function sessionFee(userId: string, sessionId: string) {
 	const { data: rank } = await payments.rpc("session_rank", { p_session: sessionId })
 	const { data: fee } = await payments.rpc("session_fee", { p_user: userId, p_rank: rank ?? 0 })
 	return { rank: rank ?? 0, fee: fee ?? 0 }
 }
 
-/** When each open session last reported, to cap the runtime a report can claim. */
 const reportedAt = new Map<string, number>()
 
-// Server-ended sessions never come back here, so drop idle ones.
 setInterval(
 	() => {
 		const cutoff = Date.now() - 10 * 60 * 1000
@@ -401,7 +383,6 @@ setInterval(
 	5 * 60 * 1000
 ).unref()
 
-/** The caller's session; someone else's looks like a missing one, so ids can't be probed. */
 async function ownedSession(sessionId: string, userId: string) {
 	const { data, error } = await payments
 		.from("sessions")
@@ -470,10 +451,8 @@ export async function endSession(caller: Caller, sessionId: string) {
 	return ok({ charged: data ?? 0 })
 }
 
-/** The longest gap between two agent heartbeats that counts as active time. */
 const AGENT_MAX_GAP_SECONDS = 2 * HEARTBEAT_SECONDS
 
-/** What the agent session functions raise, as the launcher should see it. */
 export function mapAgentError(
 	error: { code?: string; message?: string },
 	message: string
@@ -516,14 +495,12 @@ export async function endAgentSession(caller: Caller, sessionId: string) {
 	return ok({ ended: true as const })
 }
 
-/** A rejected report doesn't fail the heartbeat. */
 async function reportStats(sessionId: string, report: StatsPayload) {
 	const now = Date.now()
 	const since = reportedAt.get(sessionId) ?? now - HEARTBEAT_SECONDS * 1000
 	const minutes = reportedMinutes(report.minutes, now - since)
 	reportedAt.set(sessionId, now)
 
-	// The database validates against the script's limits and stores it in one transaction.
 	const { error } = await stats.rpc("report_session", {
 		p_session: sessionId,
 		p_experience: Math.round(report.experience),
@@ -532,7 +509,6 @@ async function reportStats(sessionId: string, report: StatsPayload) {
 		p_custom: (report.custom ?? []).map(Math.round)
 	})
 	if (!error) return { accepted: true }
-	// Only the database's refusal messages are meant for the loader.
 	if (error.code === "23514" || error.code === "22023")
 		return { accepted: false, reason: error.message }
 	return {
@@ -541,12 +517,10 @@ async function reportStats(sessionId: string, report: StatsPayload) {
 	}
 }
 
-/** A report's JSON attachments are measured as text; the database's jsonb caps (64, 16 and 16 KiB) sit above these. */
 const MAX_SNAPSHOT_BYTES = 48 * 1024
 const MAX_DIAGNOSTICS_BYTES = 12 * 1024
 const MAX_SETTINGS_BYTES = 12 * 1024
 
-/** What the feedback functions raise, as the launcher should see it. */
 export function mapFeedbackError(error: { code?: string; message?: string }): Failure {
 	switch (error.code) {
 		case "P0002":
@@ -566,7 +540,6 @@ export function mapFeedbackError(error: { code?: string; message?: string }): Fa
 	}
 }
 
-/** The caller's sessions of the last 24 hours: what the loader offers to score or report. */
 export async function recentSessions(caller: Caller) {
 	const { data, error } = await feedback.rpc("recent_sessions", { p_user: caller.id })
 	if (error) return serverError("Failed to list your sessions.", error)
@@ -583,7 +556,6 @@ export async function scoreSession(caller: Caller, sessionId: string, score: num
 	return ok({ score })
 }
 
-/** The size of a JSON attachment as the text the loader sent, or 0 for none. */
 export function jsonBytes(value: unknown) {
 	return value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value), "utf8")
 }
@@ -622,7 +594,6 @@ export async function reportSession(caller: Caller, sessionId: string, report: R
 	return ok({ report_id: data })
 }
 
-/** A client bug report or feature request that belongs to no run, such as an injection that failed. */
 export async function reportClient(caller: Caller, report: ClientReportPayload) {
 	const tooLarge = attachmentTooLarge(report)
 	if (tooLarge) return fail(tooLarge)
@@ -684,7 +655,6 @@ export async function impersonate(caller: Caller, user: string) {
 	})
 }
 
-/** The caller's messages with the newest activity and their replies, how many of all their messages are unread and how many reports have something new for them. */
 export async function listMessages(caller: Caller) {
 	const info = userInfo(caller.token)
 	const [list, unread, reports] = await Promise.all([

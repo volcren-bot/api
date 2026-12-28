@@ -12,7 +12,6 @@ import {
 import { normalizeShareCode } from "$lib/validation"
 import { authResponses, RedeemBody, ScriptsQuery, UuidParams } from "$lib/types/collection"
 
-// Extra guards so the database's failure counter isn't the only defense against code guessing.
 const TOO_FAST = "You're redeeming codes too fast. Try again in a minute."
 const redeemUserLimiter = createLimiter(5, TOO_FAST)
 const redeemIpLimiter = createLimiter(10, TOO_FAST)
@@ -53,9 +52,9 @@ export default (app: ElysiaApp) =>
 				tags: ["Scripts"],
 				summary: "What starting a script would cost",
 				description:
-					"What a session of this script would cost the account if it started now: `price` in microcredits per hour after the account's exemptions (0 for the author, a grant and tester+, where the listed price doesn't apply), the `rank` it would take among the account's open sessions, the extra-session `fee` at that rank in microcredits per 30 days, and the balance `required` to start in microcredits. Rate limit: 30 requests per minute per IP.",
+					"What a session of this script would cost the account if it started now: `price` in microcredits per hour after the account's exemptions (0 for the author, a grant and tester+, where the listed price doesn't apply), the `rank` it would take among the account's open sessions, the extra-session `fee` at that rank in microcredits per 30 days, the balance `required` to start in microcredits, and the client release its live revision runs on (`injector`, null when it has none). Rate limit: 30 requests per minute per IP.",
 				responses: authResponses({
-					200: { description: "`{ price, rank, fee, required }`" },
+					200: { description: "`{ price, rank, fee, required, injector }`" },
 					404: { description: "No such script, or the account can't see it." }
 				})
 			}
