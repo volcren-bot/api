@@ -981,6 +981,18 @@ export type Database = {
         Returns: boolean
       }
       heartbeat_session: { Args: { p_session: string }; Returns: boolean }
+      heartbeat_user_session: {
+        Args: { p_session: string; p_user: string }
+        Returns: {
+          alive: boolean
+          charged_until: string
+          end_reason: Database["payments"]["Enums"]["session_end"]
+          fee: number
+          fee_charged: number
+          microcredits: number
+          rank: number
+        }[]
+      }
       list_referrals: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1797,6 +1809,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accessible: {
+        Args: { accesser_id: string; script_ids: string[] }
+        Returns: string[]
+      }
       author_banned: {
         Args: {
           s: Omit<

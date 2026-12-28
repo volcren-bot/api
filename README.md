@@ -165,5 +165,4 @@ Every push to `main` posts its commits, with each one's author, to this project'
 
 ## Known gaps
 
-- `can_access` is asked of the database once per listed script (in batches), because the access rules live there. A single database function taking a list of ids would be cheaper.
 - Revisions don't carry a file hash yet, so the launcher can't verify downloads beyond TLS.

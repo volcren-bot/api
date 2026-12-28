@@ -25,7 +25,6 @@ import type { Json } from "./types/supabase"
 export const API_VERSION = 3
 const HEARTBEAT_SECONDS = 60
 const SIGNED_URL_SECONDS = 60
-const ACCESS_CHECK_BATCH = 25
 const MESSAGES_LISTED = 50
 
 const MINUTES_PER_MONTH = 30 * 24 * 60
@@ -135,10 +134,11 @@ export async function listScripts(
 	const [authors, online, access] = await Promise.all([
 		user.rpc("get_authors", { script_ids: ids }),
 		stats.rpc("online_per_script"),
-		checkAccess(caller.id, ids)
+		scripts.rpc("accessible", { accesser_id: caller.id, script_ids: ids })
 	])
 	if (authors.error) return serverError("Failed to load the script authors.", authors.error)
 	const names = new Map((authors.data ?? []).map((a) => [a.script_id, a.username]))
+	const accessible = new Set(access.data)
 	const users = new Map((online.data ?? []).map((o) => [o.script_id, Number(o.users)]))
 
 	return ok({
@@ -156,26 +156,13 @@ export async function listScripts(
 			updated_at: info.updated_at,
 			queueable: info.queueable,
 			cover_url: `${COVERS_URL}/${s.id}/cover.webp`,
-			can_access: access.get(s.id) ?? false,
+			can_access: accessible.has(s.id),
 			community: s.is_community === true,
 			granted: s.is_granted === true,
 			author: names.get(s.id) ?? "unknown",
 			online: users.get(s.id) ?? 0
 		}))
 	})
-}
-
-async function checkAccess(userId: string, ids: string[]) {
-	const result = new Map<string, boolean>()
-	for (let i = 0; i < ids.length; i += ACCESS_CHECK_BATCH) {
-		await Promise.all(
-			ids.slice(i, i + ACCESS_CHECK_BATCH).map(async (id) => {
-				const { data } = await canAccess(userId, id)
-				result.set(id, data === true)
-			})
-		)
-	}
-	return result
 }
 
 export function mapStartError(error: { code?: string; message?: string }): Failure {
@@ -367,12 +354,6 @@ export async function getContent(caller: Caller, scriptId: string) {
 	return contentReply(data)
 }
 
-async function sessionFee(userId: string, sessionId: string) {
-	const { data: rank } = await payments.rpc("session_rank", { p_session: sessionId })
-	const { data: fee } = await payments.rpc("session_fee", { p_user: userId, p_rank: rank ?? 0 })
-	return { rank: rank ?? 0, fee: fee ?? 0 }
-}
-
 const reportedAt = new Map<string, number>()
 
 setInterval(
@@ -400,43 +381,28 @@ export async function heartbeat(
 	sessionId: string,
 	report: StatsPayload | undefined
 ) {
-	const owned = await ownedSession(sessionId, caller.id)
-	if (owned.failure) return owned
-
-	const { data: alive, error } = await payments.rpc("heartbeat_session", { p_session: sessionId })
+	const { data, error } = await payments.rpc("heartbeat_user_session", {
+		p_user: caller.id,
+		p_session: sessionId
+	})
 	if (error) return serverError("Failed to send the heartbeat.", error)
-	if (!alive) reportedAt.delete(sessionId)
+	const beat = data[0]
+	if (!beat) return fail({ code: 404, error: "Session not found." })
 
-	const [{ data: after }, microcredits, running] = await Promise.all([
-		payments
-			.from("sessions")
-			.select("end_reason, charged_until, fee_charged")
-			.eq("id", sessionId)
-			.single(),
-		getMicrocredits(caller.id),
-		alive
-			? Promise.all([sessionFee(caller.id, sessionId), report && reportStats(sessionId, report)])
-			: null
-	])
-	const charged_until = after?.charged_until ?? null
+	const { alive, microcredits, charged_until, rank, fee, fee_charged } = beat
+	if (!alive) {
+		reportedAt.delete(sessionId)
+		return ok({ alive: false, reason: beat.end_reason, microcredits, charged_until })
+	}
 
-	if (!running)
-		return ok({
-			alive: false,
-			reason: after?.end_reason ?? owned.data.end_reason,
-			microcredits,
-			charged_until
-		})
-
-	const [{ rank, fee }, reported] = running
 	return ok({
 		alive: true,
 		microcredits,
 		charged_until,
 		rank,
 		fee,
-		fee_charged: after?.fee_charged ?? 0,
-		stats: reported
+		fee_charged,
+		stats: report && (await reportStats(sessionId, report))
 	})
 }
 
