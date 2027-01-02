@@ -30,7 +30,7 @@ export const scripts = new Elysia({ prefix: "/launcher/scripts" })
 			responses: authResponses({
 				200: {
 					description:
-						"`{ scripts: [{ id, url, title, description, categories, stage, type, price, revision, updated_at, queueable, cover_url, can_access, community, granted, author, online }], more }`"
+						"`{ scripts: [{ id, url, title, description, categories, stage, type, price, revision, updated_at, queueable, can_access, community, granted, author, online }], more }`"
 				},
 				403: {
 					description:

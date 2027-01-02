@@ -4,8 +4,6 @@ import { asUser, payments, scripts } from "./supabase"
 import { MAX_LISTED, type ScriptsFilter } from "./types/collection"
 import { roleAtLeast } from "./validation"
 
-const COVERS_URL = `${process.env.SUPABASE_URL}/storage/v1/object/public/imgs/scripts`
-
 export const foundScript = <T>(row: T | null | undefined): Outcome<T> =>
 	row ? ok(row) : fail(404, "Script not found.")
 
@@ -24,9 +22,7 @@ export async function listScripts(
 	})
 	if (error) return serverError("Failed to load the scripts.", error)
 	return ok({
-		scripts: data
-			.slice(0, limit)
-			.map((script) => ({ ...script, cover_url: `${COVERS_URL}/${script.id}/cover.webp` })),
+		scripts: data.slice(0, limit),
 		more: data.length > limit
 	})
 }
