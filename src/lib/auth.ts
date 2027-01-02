@@ -2,16 +2,16 @@ import { Elysia } from "elysia"
 import { fail, ok, reply, serverError, type Outcome } from "./request"
 import { profiles, verifyToken } from "./supabase"
 import { AuthHeaders } from "./types/collection"
+import type { Role } from "./validation"
 
 export interface Caller {
 	id: string
 	token: string
 	username: string
-	avatar: string
-	role: string
+	role: Role
 }
 
-export function bearerToken(header: string | undefined | null) {
+export function bearerToken(header: string | undefined) {
 	return header?.match(/^Bearer (\S+)$/i)?.[1] ?? null
 }
 
@@ -27,29 +27,25 @@ export function claimedId(token: string) {
 	}
 }
 
-const invalidSession = () => fail({ code: 401, error: "Your session is invalid or has expired." })
+const invalidSession = () => fail(401, "Your session is invalid or has expired.")
 
-export async function authenticate(header: string | undefined | null): Promise<Outcome<Caller>> {
+export async function authenticate(header: string | undefined): Promise<Outcome<Caller>> {
 	const token = bearerToken(header)
-	if (!token) return fail({ code: 401, error: "Missing access token." })
+	if (!token) return fail(401, "Missing access token.")
 
 	const claimed = claimedId(token)
 	if (!claimed) return invalidSession()
 
 	const [id, { data, error }] = await Promise.all([
 		verifyToken(token),
-		profiles
-			.from("profiles")
-			.select("username, avatar, role, banned_at")
-			.eq("id", claimed)
-			.maybeSingle()
+		profiles.from("profiles").select("username, role, banned_at").eq("id", claimed).maybeSingle()
 	])
 	if (id !== claimed) return invalidSession()
 	if (error) return serverError("Failed to load your account.", error)
-	if (!data) return fail({ code: 403, error: "This account no longer exists." })
-	if (data.banned_at) return fail({ code: 403, error: "This account is banned." })
+	if (!data) return fail(403, "This account no longer exists.")
+	if (data.banned_at) return fail(403, "This account is banned.")
 
-	return ok({ id, token, username: data.username, avatar: data.avatar, role: data.role })
+	return ok({ id, token, username: data.username, role: data.role })
 }
 
 export const auth = new Elysia({ name: "auth" }).macro({

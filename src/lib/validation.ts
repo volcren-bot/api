@@ -1,3 +1,7 @@
+import { Constants, type Database } from "./types/supabase"
+
+export type Role = Database["profiles"]["Enums"]["roles"]
+
 export const MAX_REPORT_MINUTES = 5
 
 export function reportedMinutes(claimed: number, elapsedMs: number) {
@@ -12,9 +16,7 @@ export function normalizeShareCode(input: string) {
 	return SHARE_CODE.test(code) ? code : null
 }
 
-const ROLES = ["user", "contributor", "tester", "scripter", "moderator", "administrator"]
+const ROLES = Constants.profiles.Enums.roles
 
-export function roleAtLeast(role: string, minimum: string) {
-	const rank = ROLES.indexOf(role)
-	return rank >= 0 && rank >= ROLES.indexOf(minimum)
-}
+export const roleAtLeast = (role: Role, minimum: Role) =>
+	ROLES.indexOf(role) >= ROLES.indexOf(minimum)

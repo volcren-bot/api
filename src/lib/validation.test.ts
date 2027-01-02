@@ -40,8 +40,4 @@ describe("roleAtLeast", () => {
 		expect(roleAtLeast("contributor", "tester")).toBe(false)
 		expect(roleAtLeast("user", "tester")).toBe(false)
 	})
-
-	test("an unknown role is nothing", () => {
-		expect(roleAtLeast("root", "user")).toBe(false)
-	})
 })

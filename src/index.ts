@@ -1,12 +1,21 @@
 import { Elysia } from "elysia"
 import { cors } from "@elysiajs/cors"
-import { bodyTooLarge, getClientIP, REPORT_BODY_BYTES } from "$lib/request"
 import openapi from "@elysiajs/openapi"
-import { autoload } from "elysia-autoload"
+import { bodyTooLarge, getClientIP, REPORT_BODY_BYTES } from "$lib/request"
 import { startSweeps } from "$lib/sweep"
 import { startDeliveries } from "$lib/webhooks"
+import { admin } from "./routes/launcher/admin"
+import { agentSessions } from "./routes/launcher/agent-sessions"
+import { me } from "./routes/launcher/me"
+import { messages } from "./routes/launcher/messages"
+import { reports } from "./routes/launcher/reports"
+import { scripts } from "./routes/launcher/scripts"
+import { sessions } from "./routes/launcher/sessions"
+import { root } from "./routes/root"
+import { revisions } from "./routes/scripts"
 
-console.log(`volcren-api is starting...`)
+const IDLE_TIMEOUT_SECONDS = 180
+const FAVICON_URL = "https://volcren.com/favicon.ico"
 
 const app = new Elysia()
 
@@ -22,7 +31,7 @@ app.onAfterResponse((response) => {
 })
 
 app.onRequest(({ request, set }) => {
-	if (bodyTooLarge(new URL(request.url).pathname, request.headers.get("content-length"))) {
+	if (bodyTooLarge(request)) {
 		set.status = 413
 		return { error: "Request body too large." }
 	}
@@ -44,25 +53,7 @@ app.onError(({ code, error, set }) => {
 
 app.use(cors())
 
-const FAVICON_URL = "https://volcren.com/favicon.svg"
-const FAVICON_ICO_URL = "https://volcren.com/favicon.ico"
-
-app.get("/favicon.ico", ({ redirect }) => redirect(FAVICON_ICO_URL, 301), {
-	detail: { hide: true }
-})
-
-app.onAfterHandle(async ({ path, responseValue }) => {
-	if (path !== "/docs" && path !== "/docs/") return
-	if (!(responseValue instanceof Response)) return
-	const html = await responseValue.text()
-	return new Response(
-		html.replace("<head>", `<head><link rel="icon" href="${FAVICON_URL}" type="image/svg+xml" />`),
-		{
-			status: responseValue.status,
-			headers: responseValue.headers
-		}
-	)
-})
+app.get("/favicon.ico", ({ redirect }) => redirect(FAVICON_URL, 301), { detail: { hide: true } })
 
 app.use(
 	openapi({
@@ -113,14 +104,16 @@ Requests with missing or invalid headers, params or body return \`422\`.`
 	})
 )
 
-app.use(
-	await autoload({
-		dir: "./routes",
-		ignore: ["**/*.test.ts", "**/*.spec.ts"]
-	})
-)
-
-const IDLE_TIMEOUT_SECONDS = 180
+app
+	.use(root)
+	.use(me)
+	.use(messages)
+	.use(scripts)
+	.use(sessions)
+	.use(agentSessions)
+	.use(reports)
+	.use(admin)
+	.use(revisions)
 
 app.listen({
 	hostname: process.env.HOST ?? "0.0.0.0",
@@ -129,12 +122,9 @@ app.listen({
 	idleTimeout: IDLE_TIMEOUT_SECONDS
 })
 
-export type ElysiaApp = typeof app
-
 if (process.env.NODE_ENV !== "development") {
 	startSweeps()
 	startDeliveries()
 }
 
-console.log(`🔥 volcren-api is running at ${app.server!.url}`)
-console.log(`📚 Documentation live at ${app.server!.url}docs`)
+console.log(`volcren-api is running at ${app.server!.url}, docs at ${app.server!.url}docs`)

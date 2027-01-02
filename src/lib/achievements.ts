@@ -1,4 +1,4 @@
-import { fail, internalError, logError, ok, type Failure } from "./request"
+import { databaseFailure, fail, logError, ok, type DatabaseError, type Outcome } from "./request"
 import { stats } from "./supabase"
 import type { Caller } from "./auth"
 import type { AchievementPayload } from "./types/collection"
@@ -13,12 +13,11 @@ const USER_AGENT = "VOLCREN-API achievement announcements (+https://volcren.com)
 const PRICES_EVERY_MS = 60 * 60 * 1000
 const PRICES_RETRY_MS = 5 * 60 * 1000
 const TIMEOUT_MS = 10_000
-const MAX_DELAY_MS = 60 * 60 * 1000
 const DISCORD_HOST = /^(canary\.|ptb\.)?discord(app)?\.com$/
 const SNOWFLAKE = /^\d{1,20}$/
 const SUPPRESS_EMBEDS = 1 << 2
 
-export interface Item {
+interface Item {
 	name: string
 	price: number | null
 	tradeable: boolean
@@ -40,7 +39,7 @@ export function achievementsWebhook(value: string | undefined) {
 	}
 }
 
-export function escapeMarkdown(text: string) {
+function escapeMarkdown(text: string) {
 	return text.replace(/\s+/g, " ").replace(/[\\*_~`|>[\]()#<@:-]/g, "\\$&")
 }
 
@@ -60,7 +59,6 @@ export function trimValue(value: number) {
 }
 
 export interface Credits {
-	userDiscord: string | null
 	authorDiscord: string | null
 	authorName: string
 	title: string
@@ -68,23 +66,15 @@ export interface Credits {
 }
 
 function signature(credits: Credits) {
-	const author =
-		credits.authorDiscord && SNOWFLAKE.test(credits.authorDiscord)
-			? `<@${credits.authorDiscord}>`
-			: escapeMarkdown(credits.authorName)
+	const author = credits.authorDiscord
+		? `<@${credits.authorDiscord}>`
+		: escapeMarkdown(credits.authorName)
 	const link = `${SITE_URL}/scripts/${encodeURIComponent(credits.url)}`
 	return `using VOLCREN's [${escapeMarkdown(credits.title)}](${link}) by **${author}**.`
 }
 
-function who(credits: Credits) {
-	return credits.userDiscord ? `**<@${credits.userDiscord}>**` : "A VOLCREN user"
-}
-
-export function levelMessage(credits: Credits, skill: string, level: number) {
-	const reached =
-		credits.userDiscord && level < 99 ? `a level in **${skill}**` : `**${level} ${skill}**`
-	return `${who(credits)} got ${reached} ${signature(credits)}`
-}
+export const levelMessage = (credits: Credits, skill: string, level: number) =>
+	`A VOLCREN user got **${level} ${skill}** ${signature(credits)}`
 
 export function dropMessage(
 	credits: Credits,
@@ -98,19 +88,14 @@ export function dropMessage(
 			? `${/^[aeiou]/i.test(item) ? "an" : "a"} **${name}**`
 			: `**${quantity.toLocaleString("en-US")} × ${name}**`
 	const worth = value === null ? "" : ` worth **${trimValue(value)} GP**`
-	return `${who(credits)} got ${drop}${worth} ${signature(credits)}`
+	return `A VOLCREN user got ${drop}${worth} ${signature(credits)}`
 }
 
-export function discordBody(content: string, credits: Credits) {
-	const users = [credits.userDiscord, credits.authorDiscord].filter(
-		(id): id is string => !!id && SNOWFLAKE.test(id)
-	)
-	return {
-		content,
-		allowed_mentions: { parse: [], users: [...new Set(users)] },
-		flags: SUPPRESS_EMBEDS
-	}
-}
+export const discordBody = (content: string, { authorDiscord }: Credits) => ({
+	content,
+	allowed_mentions: { parse: [], users: authorDiscord ? [authorDiscord] : [] },
+	flags: SUPPRESS_EMBEDS
+})
 
 export function unitPrice(trade: { high?: unknown; low?: unknown } | undefined) {
 	const price = (value: unknown) =>
@@ -196,36 +181,57 @@ async function untradeableName(id: number) {
 	return name
 }
 
-async function itemById(id: number): Promise<Item | Failure> {
+async function itemById(id: number): Promise<Outcome<Item>> {
 	const tradeable = await tradeableItems()
-	if (!tradeable) return { code: 502, error: "The item prices couldn't be loaded." }
+	if (!tradeable) return fail(502, "The item prices couldn't be loaded.")
 	const item = tradeable.get(id)
-	if (item) return item
+	if (item) return ok(item)
 	try {
 		const name = await untradeableName(id)
-		return name
-			? { name, price: null, tradeable: false }
-			: { code: 422, error: `Item ${id} isn't known.` }
+		return name ? ok({ name, price: null, tradeable: false }) : fail(422, `Item ${id} isn't known.`)
 	} catch (error) {
-		return { code: 502, error: logError("Couldn't look up an item on the wiki.", error) }
+		return fail(502, logError("Couldn't look up an item on the wiki.", error))
 	}
 }
 
-export function mapClaimError(error: { code?: string; message?: string }): Failure {
-	switch (error.code) {
-		case "P0002":
-			return { code: 404, error: "No open session for this account." }
-		case "42501":
-			return { code: 403, error: "This account is banned." }
-		case "23514":
-		case "22023":
-			return { code: 422, error: error.message ?? "The achievement was refused." }
-		case "54000":
-			return { code: 429, error: error.message ?? "Too many announcements this hour." }
-		default:
-			return internalError("The achievement couldn't be checked.", error)
-	}
+interface Claim {
+	args:
+		| { p_skill: string; p_level: number }
+		| { p_item: number; p_quantity: number; p_value: number | undefined }
+	message: (credits: Credits) => string
 }
+
+async function claimOf(achievement: AchievementPayload): Promise<Outcome<Claim>> {
+	if (achievement.kind === "level") {
+		const { skill, level } = achievement
+		return ok({
+			args: { p_skill: skill, p_level: level },
+			message: (credits) => levelMessage(credits, skill, level)
+		})
+	}
+
+	const { item_id, quantity } = achievement
+	const item = await itemById(item_id)
+	if (item.failure) return item
+	const { name, price, tradeable } = item.data
+	if (tradeable && price === null) return fail(422, `${name} has no price.`)
+	const value = price === null ? null : price * quantity
+	if (value !== null && !Number.isSafeInteger(value))
+		return fail(422, "That drop is worth more than any real one.")
+	return ok({
+		args: { p_item: item_id, p_quantity: quantity, p_value: value ?? undefined },
+		message: (credits) => dropMessage(credits, name, quantity, value)
+	})
+}
+
+export const claimFailure = (error: DatabaseError) =>
+	databaseFailure(error, "The achievement couldn't be checked.", {
+		P0002: [404, "No open session for this account."],
+		"42501": [403, "This account is banned."],
+		"23514": [422, error.message ?? "The achievement was refused."],
+		"22023": [422, error.message ?? "The achievement was refused."],
+		"54000": [429, error.message ?? "Too many announcements this hour."]
+	})
 
 async function post(webhook: string, body: unknown) {
 	try {
@@ -246,62 +252,21 @@ async function post(webhook: string, body: unknown) {
 
 export async function announce(caller: Caller, sessionId: string, achievement: AchievementPayload) {
 	const webhook = achievementsWebhook(process.env.DISCORD_ACHIEVEMENTS_WEBHOOK_URL)
-	if (!webhook) return fail({ code: 503, error: "Achievement announcements aren't set up." })
+	if (!webhook) return fail(503, "Achievement announcements aren't set up.")
 
-	let item: Item | null = null
-	let value: number | null = null
-	if (achievement.kind === "drop") {
-		const found = await itemById(achievement.item_id)
-		if ("code" in found) return fail(found)
-		item = found
-		if (item.tradeable) {
-			if (item.price === null) return fail({ code: 422, error: `${item.name} has no price.` })
-			value = item.price * achievement.quantity
-			if (!Number.isSafeInteger(value))
-				return fail({ code: 422, error: "That drop is worth more than any real one." })
-		}
-	}
-
-	const { data, error } = await stats.rpc(
-		"claim_achievement",
-		achievement.kind === "level"
-			? {
-					p_user: caller.id,
-					p_session: sessionId,
-					p_skill: achievement.skill,
-					p_level: achievement.level
-				}
-			: {
-					p_user: caller.id,
-					p_session: sessionId,
-					p_item: achievement.item_id,
-					p_quantity: achievement.quantity,
-					p_value: value ?? undefined
-				}
-	)
-	if (error) return fail(mapClaimError(error))
-	const row = data?.[0]
-	if (!row) return fail(internalError("The claim returned no row.", { user: caller.id }))
-	if (achievement.named && (!row.user_discord || !SNOWFLAKE.test(row.user_discord)))
-		return fail(internalError("The account has no Discord id to mention.", { user: caller.id }))
+	const claim = await claimOf(achievement)
+	if (claim.failure) return claim
+	const { data, error } = await stats
+		.rpc("claim_achievement", { p_user: caller.id, p_session: sessionId, ...claim.data.args })
+		.single()
+	if (error) return claimFailure(error)
 
 	const credits: Credits = {
-		userDiscord: achievement.named ? row.user_discord : null,
-		authorDiscord: row.author_discord ?? null,
-		authorName: row.author_name ?? "unknown",
-		title: row.title,
-		url: row.url
+		authorDiscord: SNOWFLAKE.test(data.author_discord) ? data.author_discord : null,
+		authorName: data.author_name ?? "unknown",
+		title: data.title,
+		url: data.url
 	}
-	const content =
-		achievement.kind === "level"
-			? levelMessage(credits, achievement.skill, achievement.level)
-			: dropMessage(credits, (item as Item).name, achievement.quantity, value)
-	const body = discordBody(content, credits)
-	if (achievement.named) {
-		setTimeout(() => void post(webhook, body), Math.random() * MAX_DELAY_MS)
-		return ok({ delayed: true })
-	}
-	const failed = await post(webhook, body)
-	if (failed) return fail({ code: 502, error: failed })
-	return ok({ delayed: false })
+	const failed = await post(webhook, discordBody(claim.data.message(credits), credits))
+	return failed ? fail(502, failed) : ok({ announced: true })
 }

@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto"
-import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
-import { scripts, supabaseAdmin } from "./supabase"
+import { bucketFile, revisionFolder, revisionKey } from "./storage"
+import { scripts } from "./supabase"
 import { unzip } from "./zip"
 
-export const LUAU_VERSION = "0.742"
+const LUAU_VERSION = "0.742"
 const LUAU_SHA256 = "152058b98c60ff1f5b5ec9bca0b8eb37793cae161dd3a05608cc3d8738ba1a4d"
 const LUAU_URL = `https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip`
 
@@ -18,45 +19,45 @@ const MAX_PROBLEMS_BYTES = 60 * 1024
 const COUNTED_KINDS = new Set(["TypeError", "SyntaxError", "CompileError", "RequireError"])
 const STRICT_HEADER = /^\s*--!strict\b/
 
-export type Problem = {
+type Problem = {
 	file: string
 	line: number
 	column: number
 	message: string
 }
 
-export interface Release {
-	version: string
-	build: number
-	sdk: { path: string; sha256: string }
-	checker: { path: string; sha256: string }
+interface ReleaseFile {
+	path: string
+	sha256: string
 }
 
-export interface CheckResult {
+interface Release {
+	version: string
+	build: number
+	sdk: ReleaseFile
+	checker: ReleaseFile
+}
+
+interface CheckResult {
 	injector: string
 	problems: Problem[]
 }
 
-export interface SourceFile {
+interface SourceFile {
 	name: string
 	text: string
 }
 
 const root = () => process.env.CHECKER_DIR ?? join(tmpdir(), "volcren-checker")
 
-const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
-
-async function download(url: string) {
-	const response = await fetch(url)
-	if (!response.ok) throw new Error(`${url} answered ${response.status}`)
-	return new Uint8Array(await response.arrayBuffer())
+function verified(bytes: Uint8Array, sha256: string, name: string) {
+	if (createHash("sha256").update(bytes).digest("hex") !== sha256.toLowerCase())
+		throw new Error(`${name} doesn't match its checksum`)
+	return bytes
 }
 
-async function bucketFile(bucket: string, path: string) {
-	const { data, error } = await supabaseAdmin.storage.from(bucket).download(path)
-	if (error || !data) throw new Error(`couldn't download ${bucket}/${path}: ${error?.message}`)
-	return new Uint8Array(await data.arrayBuffer())
-}
+const releaseFile = async ({ path, sha256 }: ReleaseFile) =>
+	verified(await bucketFile("client", path), sha256, path)
 
 async function writeTree(dir: string, files: { name: string; bytes: Uint8Array | string }[]) {
 	for (const file of files) {
@@ -67,125 +68,79 @@ async function writeTree(dir: string, files: { name: string; bytes: Uint8Array |
 	}
 }
 
-async function install(final: string, fill: (dir: string) => Promise<void>) {
-	const staging = `${final}.${randomUUID()}`
-	await rm(staging, { recursive: true, force: true })
-	await mkdir(staging, { recursive: true })
-	await fill(staging)
-	await rm(final, { recursive: true, force: true })
-	await rename(staging, final)
+const writeExecutable = (path: string, bytes: Uint8Array) => writeFile(path, bytes, { mode: 0o755 })
+
+const installs = new Map<string, Promise<string>>()
+
+function installed(name: string, marker: string, fill: (dir: string) => Promise<void>) {
+	let ready = installs.get(name)
+	if (!ready) {
+		const dir = join(root(), name)
+		ready = (async () => {
+			if (await Bun.file(join(dir, marker)).exists()) return dir
+			const staging = `${dir}.${randomUUID()}`
+			await mkdir(staging, { recursive: true })
+			await fill(staging)
+			await rm(dir, { recursive: true, force: true })
+			await rename(staging, dir)
+			return dir
+		})().catch((error) => {
+			installs.delete(name)
+			throw error
+		})
+		installs.set(name, ready)
+	}
+	return ready
 }
 
-let analyzer: Promise<string> | null = null
-
-function analyzerPath() {
-	analyzer ??= (async () => {
-		const dir = join(root(), `luau-${LUAU_VERSION}`)
-		const bin = join(dir, "luau-analyze")
-		if (await Bun.file(bin).exists()) return bin
-		const archive = await download(LUAU_URL)
-		if (sha256(archive) !== LUAU_SHA256)
-			throw new Error("luau-ubuntu.zip doesn't match its pinned checksum")
+const analyzerDir = () =>
+	installed(`luau-${LUAU_VERSION}`, "luau-analyze", async (dir) => {
+		const response = await fetch(LUAU_URL)
+		if (!response.ok) throw new Error(`${LUAU_URL} answered ${response.status}`)
+		const archive = verified(await response.bytes(), LUAU_SHA256, "luau-ubuntu.zip")
 		const entry = unzip(archive, MAX_ARCHIVE_BYTES).find((e) => e.name === "luau-analyze")
 		if (!entry) throw new Error("luau-ubuntu.zip has no luau-analyze")
-		await install(dir, async (staging) => {
-			await writeFile(join(staging, "luau-analyze"), entry.bytes)
-			await chmod(join(staging, "luau-analyze"), 0o755)
-		})
-		return bin
-	})().catch((error) => {
-		analyzer = null
-		throw error
+		await writeExecutable(join(dir, "luau-analyze"), entry.bytes)
 	})
-	return analyzer
-}
 
-const SAFE_PATH = (path: unknown) =>
-	typeof path === "string" &&
-	path !== "" &&
-	path.split("/").every((part) => part !== "" && part !== "..")
+const sdkDir = ({ version, sdk }: Release) =>
+	installed(join("sdk", version), ".luaurc", async (dir) => {
+		const entries = unzip(await releaseFile(sdk), MAX_ARCHIVE_BYTES)
+		if (!entries.some((entry) => entry.name === ".luaurc"))
+			throw new Error(`the SDK of ${version} has no .luaurc`)
+		await writeTree(dir, entries)
+	})
 
-const SAFE_FILE = (file: { path?: unknown; sha256?: unknown } | undefined) =>
-	SAFE_PATH(file?.path) && typeof file?.sha256 === "string" && /^[0-9a-fA-F]{64}$/.test(file.sha256)
+const checkerDir = ({ version, checker }: Release) =>
+	installed(join("checker", version), "injector", async (dir) =>
+		writeExecutable(join(dir, "injector"), await releaseFile(checker))
+	)
+
+const safeFile = (file: Partial<ReleaseFile> | undefined): file is ReleaseFile =>
+	typeof file?.path === "string" &&
+	file.path.split("/").every((part) => part !== "" && part !== "..") &&
+	typeof file.sha256 === "string" &&
+	/^[0-9a-fA-F]{64}$/.test(file.sha256)
 
 export function parseRelease(value: unknown): Release {
-	const release = value as Partial<Release> | null
+	const { version, build, sdk, checker } = (value ?? {}) as Partial<Release>
 	if (
-		!release ||
-		typeof release.version !== "string" ||
-		!/^[0-9A-Za-z.-]{1,64}$/.test(release.version) ||
-		!Number.isSafeInteger(release.build) ||
-		(release.build as number) <= 0 ||
-		!SAFE_FILE(release.sdk) ||
-		!SAFE_FILE(release.checker)
+		typeof version !== "string" ||
+		!/^[0-9A-Za-z.-]{1,64}$/.test(version) ||
+		typeof build !== "number" ||
+		!Number.isSafeInteger(build) ||
+		build <= 0 ||
+		!safeFile(sdk) ||
+		!safeFile(checker)
 	)
 		throw new Error("latest.json has no usable release with an SDK and a checker")
-	return {
-		version: release.version,
-		build: release.build as number,
-		sdk: release.sdk as Release["sdk"],
-		checker: release.checker as Release["checker"]
-	}
+	return { version, build, sdk, checker }
 }
 
 export async function newestRelease() {
 	const bytes = await bucketFile("client", "latest.json")
 	return parseRelease(JSON.parse(new TextDecoder().decode(bytes)))
 }
-
-const sdks = new Map<string, Promise<string>>()
-
-function sdkDir(release: Release) {
-	let dir = sdks.get(release.version)
-	if (!dir) {
-		dir = (async () => {
-			const final = join(root(), "sdk", release.version)
-			if (await Bun.file(join(final, ".luaurc")).exists()) return final
-			const archive = await bucketFile("client", release.sdk.path)
-			if (sha256(archive) !== release.sdk.sha256.toLowerCase())
-				throw new Error(`the SDK of ${release.version} doesn't match its checksum`)
-			const entries = unzip(archive, MAX_ARCHIVE_BYTES)
-			if (!entries.some((entry) => entry.name === ".luaurc"))
-				throw new Error(`the SDK of ${release.version} has no .luaurc`)
-			await install(final, (staging) => writeTree(staging, entries))
-			return final
-		})().catch((error) => {
-			sdks.delete(release.version)
-			throw error
-		})
-		sdks.set(release.version, dir)
-	}
-	return dir
-}
-
-const checkers = new Map<string, Promise<string>>()
-
-function checkerPath(release: Release) {
-	let bin = checkers.get(release.version)
-	if (!bin) {
-		bin = (async () => {
-			const dir = join(root(), "checker", release.version)
-			const path = join(dir, "injector")
-			if (await Bun.file(path).exists()) return path
-			const bytes = await bucketFile("client", release.checker.path)
-			if (sha256(bytes) !== release.checker.sha256.toLowerCase())
-				throw new Error(`the checker of ${release.version} doesn't match its checksum`)
-			await install(dir, async (staging) => {
-				await writeFile(join(staging, "injector"), bytes)
-				await chmod(join(staging, "injector"), 0o755)
-			})
-			return path
-		})().catch((error) => {
-			checkers.delete(release.version)
-			throw error
-		})
-		checkers.set(release.version, bin)
-	}
-	return bin
-}
-
-const additionalData = (scriptId: string, revision: number, name: string) =>
-	new TextEncoder().encode(`volcren:${scriptId}/${String(revision).padStart(9, "0")}/${name}`)
 
 export async function decryptFile(
 	sealed: Uint8Array,
@@ -194,13 +149,15 @@ export async function decryptFile(
 	revision: number,
 	name: string
 ) {
-	const key = Uint8Array.from(keyHex.match(/../g) ?? [], (byte) => parseInt(byte, 16))
+	const key = Uint8Array.fromHex(keyHex)
 	const aes = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"])
 	const plain = await crypto.subtle.decrypt(
 		{
 			name: "AES-GCM",
 			iv: sealed.slice(0, 12),
-			additionalData: additionalData(scriptId, revision, name)
+			additionalData: new TextEncoder().encode(
+				`volcren:${revisionFolder(scriptId, revision)}/${name}`
+			)
 		},
 		aes,
 		sealed.slice(12)
@@ -208,16 +165,9 @@ export async function decryptFile(
 	return new TextDecoder().decode(plain)
 }
 
-export async function revisionSources(scriptId: string, revision: number, files: string[]) {
-	const { data: keyRow, error } = await scripts
-		.from("version_keys")
-		.select("key")
-		.eq("id", scriptId)
-		.eq("revision", revision)
-		.maybeSingle()
-	if (error) throw new Error(`couldn't read the revision key: ${error.message}`)
-	const key = keyRow ? keyRow.key.replace(/^\\x/, "") : null
-	const folder = `${scriptId}/${String(revision).padStart(9, "0")}`
+async function revisionSources(scriptId: string, revision: number, files: string[]) {
+	const key = await revisionKey(scriptId, revision)
+	const folder = revisionFolder(scriptId, revision)
 	return Promise.all(
 		files
 			.filter((name) => name.endsWith(".luau"))
@@ -234,55 +184,41 @@ export async function revisionSources(scriptId: string, revision: number, files:
 const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (\w+): (.*)$/
 
 export function parseDiagnostics(output: string, runDir: string, files: string[]): Problem[] {
-	const known = new Set(files)
-	const problems: (Problem & { counted: boolean })[] = []
-	let current: (Problem & { counted: boolean }) | null = null
+	const problems: Problem[] = []
+	let current: Problem | null = null
 	for (const line of output.split("\n")) {
 		const match = DIAGNOSTIC.exec(line)
 		if (match) {
 			const [, path, row, column, kind, message] = match
-			const name = relative(runDir, resolve(runDir, path)).split("\\").join("/")
-			current = known.has(name)
-				? {
-						file: name,
-						line: Number(row),
-						column: Number(column),
-						message,
-						counted: COUNTED_KINDS.has(kind)
-					}
-				: null
-			if (current) problems.push(current)
+			const file = relative(runDir, resolve(runDir, path))
+			current = null
+			if (!COUNTED_KINDS.has(kind) || !files.includes(file)) continue
+			current = { file, line: Number(row), column: Number(column), message }
+			problems.push(current)
 		} else if (current && line.trim()) {
 			current.message += `\n${line}`
 		}
 	}
-	const seen = new Set<string>()
-	return problems
-		.filter((p) => p.counted)
-		.map(({ file, line, column, message }) => ({
-			file,
-			line,
-			column,
-			message:
-				message.length > MAX_MESSAGE_CHARS ? `${message.slice(0, MAX_MESSAGE_CHARS)}…` : message
-		}))
-		.filter((p) => {
-			const key = `${p.file}:${p.line}:${p.column}:${p.message}`
-			if (seen.has(key)) return false
-			seen.add(key)
-			return true
-		})
+	const unique = new Map<string, Problem>()
+	for (const problem of problems) {
+		if (problem.message.length > MAX_MESSAGE_CHARS)
+			problem.message = `${problem.message.slice(0, MAX_MESSAGE_CHARS)}…`
+		unique.set(JSON.stringify(problem), problem)
+	}
+	return [...unique.values()]
 }
+
+const fileProblem = (file: string, message: string): Problem => ({
+	file,
+	line: 1,
+	column: 1,
+	message
+})
 
 export function headerProblems(sources: SourceFile[]): Problem[] {
 	return sources
 		.filter((source) => !STRICT_HEADER.test(source.text))
-		.map((source) => ({
-			file: source.name,
-			line: 1,
-			column: 1,
-			message: "Every file starts with --!strict."
-		}))
+		.map((source) => fileProblem(source.name, "Every file starts with --!strict."))
 }
 
 export function capProblems(problems: Problem[]): Problem[] {
@@ -317,15 +253,7 @@ async function runTool(command: string[], runDir: string, names: string[]) {
 	})
 	const [stdout, stderr] = await Promise.all([readCapped(child.stdout), readCapped(child.stderr)])
 	const code = await child.exited
-	if (child.signalCode)
-		return [
-			{
-				file: names[0],
-				line: 1,
-				column: 1,
-				message: "The check took too long and was stopped."
-			}
-		]
+	if (child.signalCode) return [fileProblem(names[0], "The check took too long and was stopped.")]
 	const output = `${stdout}\n${stderr}`
 	if (code !== 0 && !output.split("\n").some((line) => DIAGNOSTIC.test(line)))
 		throw new Error(`${basename(command[0])} exited with ${code}: ${output.trim().slice(0, 2000)}`)
@@ -333,15 +261,15 @@ async function runTool(command: string[], runDir: string, names: string[]) {
 }
 
 async function analyze(release: Release, sources: SourceFile[]): Promise<Problem[]> {
-	if (!sources.length)
-		return [{ file: "", line: 1, column: 1, message: "The revision has no .luau file." }]
+	if (!sources.length) return [fileProblem("", "The revision has no .luau file.")]
 	const [analyzer, sdk, checker] = await Promise.all([
-		analyzerPath(),
+		analyzerDir(),
 		sdkDir(release),
-		checkerPath(release)
+		checkerDir(release)
 	])
-	await mkdir(join(root(), "runs"), { recursive: true })
-	const runDir = await mkdtemp(join(root(), "runs", "check-"))
+	const runs = join(root(), "runs")
+	await mkdir(runs, { recursive: true })
+	const runDir = await mkdtemp(join(runs, "check-"))
 	try {
 		await writeTree(
 			runDir,
@@ -353,8 +281,8 @@ async function analyze(release: Release, sources: SourceFile[]): Promise<Problem
 		)
 		const names = sources.map((source) => source.name)
 		const [compiled, typed] = await Promise.all([
-			runTool([checker, "check", ...names], runDir, names),
-			runTool([analyzer, "--mode=strict", ...names], runDir, names)
+			runTool([join(checker, "injector"), "check", ...names], runDir, names),
+			runTool([join(analyzer, "luau-analyze"), "--mode=strict", ...names], runDir, names)
 		])
 		return [...headerProblems(sources), ...compiled, ...typed]
 	} finally {

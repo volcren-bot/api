@@ -8,7 +8,8 @@ declare global {
 			HOST: string | undefined
 			PORT: string | undefined
 			DISCORD_ACHIEVEMENTS_WEBHOOK_URL: string | undefined
-			NODE_ENV: "development" | "production" | "debug"
+			CHECKER_DIR: string | undefined
+			NODE_ENV: "development" | "production"
 		}
 	}
 }

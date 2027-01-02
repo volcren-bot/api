@@ -13,16 +13,10 @@ export const AuthHeaders = t.Object({
 	})
 })
 
+const MAX_INT = 2147483647
 export const MAX_LISTED = 500
 
 export const ScriptsQuery = t.Object({
-	q: t.Optional(t.String({ maxLength: 100, description: "Search the title and description" })),
-	category: t.Optional(
-		t.Union(
-			Constants.scripts.Enums.category.map((category) => t.Literal(category)),
-			{ description: "Only scripts in this category", error: "Unknown category." }
-		)
-	),
 	community: t.Optional(
 		t.BooleanString({
 			description: "Tester+ only: list every community script the account can see"
@@ -31,10 +25,10 @@ export const ScriptsQuery = t.Object({
 	offset: t.Optional(
 		t.Numeric({
 			minimum: 0,
-			maximum: MAX_LISTED,
+			maximum: MAX_INT,
 			multipleOf: 1,
 			description: "Skip this many scripts of the list",
-			error: `offset must be a whole number from 0 to ${MAX_LISTED}.`
+			error: "offset must be a whole number from 0."
 		})
 	),
 	limit: t.Optional(
@@ -57,7 +51,7 @@ export const authResponses = (own: Record<number, { description: string }>) => (
 	...own
 })
 
-export const StatsSchema = t.Object({
+const StatsSchema = t.Object({
 	experience: t.Number({ minimum: 0, description: "Experience gained since the last heartbeat" }),
 	gold: t.Number({ description: "Gold gained since the last heartbeat, can be negative" }),
 	minutes: t.Number({
@@ -171,7 +165,7 @@ export const ClientReportBody = t.Object({
 
 export type ClientReportPayload = Static<typeof ClientReportBody>
 
-export const SKILLS = [
+const SKILLS = [
 	"Attack",
 	"Defence",
 	"Strength",
@@ -198,8 +192,6 @@ export const SKILLS = [
 	"Sailing"
 ] as const
 
-const MAX_INT = 2147483647
-
 export const AchievementBody = t.Union(
 	[
 		t.Object(
@@ -209,10 +201,7 @@ export const AchievementBody = t.Union(
 					SKILLS.map((skill) => t.Literal(skill)),
 					{ description: "The skill, named as the game names it" }
 				),
-				level: t.Integer({ minimum: 1, maximum: 99, description: "The level reached" }),
-				named: t.Boolean({
-					description: "Mention the account's Discord user instead of posting anonymously"
-				})
+				level: t.Integer({ minimum: 1, maximum: 99, description: "The level reached" })
 			},
 			{ additionalProperties: false }
 		),
@@ -220,17 +209,14 @@ export const AchievementBody = t.Union(
 			{
 				kind: t.Literal("drop"),
 				item_id: t.Integer({ minimum: 1, maximum: MAX_INT, description: "The item's id" }),
-				quantity: t.Integer({ minimum: 1, maximum: MAX_INT, description: "How many dropped" }),
-				named: t.Boolean({
-					description: "Mention the account's Discord user instead of posting anonymously"
-				})
+				quantity: t.Integer({ minimum: 1, maximum: MAX_INT, description: "How many dropped" })
 			},
 			{ additionalProperties: false }
 		)
 	],
 	{
 		error:
-			"An achievement is a level ({ kind, skill, level, named }) or a drop ({ kind, item_id, quantity, named })."
+			"An achievement is a level ({ kind, skill, level }) or a drop ({ kind, item_id, quantity })."
 	}
 )
 

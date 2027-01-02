@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto"
 import { lookup } from "node:dns/promises"
 import { BlockList, isIP } from "node:net"
+import { repeat } from "./repeat"
 import { logError } from "./request"
 import { webhooks } from "./supabase"
 import type { Database, Json } from "./types/supabase"
@@ -102,15 +103,13 @@ class DeliveryError extends Error {
 	}
 }
 
-const latestUrl = () => `${process.env.SUPABASE_URL}/storage/v1/object/public/client/latest.json`
+const LATEST_URL = `${process.env.SUPABASE_URL}/storage/v1/object/public/client/latest.json`
 
 const field = (payload: Json, key: string) =>
 	payload && typeof payload === "object" && !Array.isArray(payload) ? payload[key] : undefined
 
-export function eventData(event: Event, payload: Json): Json {
-	if (event === "client_release") return { ...(payload as object), latest_url: latestUrl() }
-	return payload
-}
+const eventData = (event: Event, payload: Json): Json =>
+	event === "client_release" ? { ...(payload as object), latest_url: LATEST_URL } : payload
 
 export function summary(event: Event, payload: Json) {
 	const get = (key: string) => String(field(payload, key) ?? "")
@@ -172,16 +171,13 @@ async function resolvePublic(hostname: string) {
 
 export function buildHeaders(delivery: Delivery, body: string, timestamp: number, host: string) {
 	const headers: Record<string, string> = {}
-	const names = delivery.header_names ?? []
-	const values = delivery.header_values ?? []
-	names.forEach((name, index) => {
-		const value = values[index] ?? ""
+	delivery.header_names?.forEach((name, index) => {
+		const value = delivery.header_values?.[index] ?? ""
 		if (!validHeader(name, value))
 			throw new DeliveryError(`The header ${name} isn't allowed.`, false)
 		headers[name] = value
 	})
-	const bearer: string | null = delivery.bearer_token
-	if (bearer) headers.Authorization = `Bearer ${bearer}`
+	if (delivery.bearer_token) headers.Authorization = `Bearer ${delivery.bearer_token}`
 	return {
 		...headers,
 		Host: host,
@@ -256,26 +252,14 @@ async function deliver(delivery: Delivery) {
 	if (finishError) logError(`Couldn't record webhook delivery ${delivery.id}.`, finishError)
 }
 
-let running = false
-
-export async function deliverDue() {
-	if (running) return
-	running = true
-	try {
-		for (;;) {
-			const { data, error } = await webhooks.rpc("claim_deliveries", { p_limit: BATCH })
-			if (error) throw error
-			await Promise.all(data.map(deliver))
-			if (data.length < BATCH) break
-		}
-	} catch (e) {
-		logError("The webhook delivery run failed.", e)
-	} finally {
-		running = false
+async function deliverDue() {
+	for (;;) {
+		const { data, error } = await webhooks.rpc("claim_deliveries", { p_limit: BATCH })
+		if (error) throw error
+		await Promise.all(data.map(deliver))
+		if (data.length < BATCH) return
 	}
 }
 
-export function startDeliveries() {
-	void deliverDue()
-	setInterval(() => void deliverDue(), POLL_EVERY_MS)
-}
+export const startDeliveries = () =>
+	repeat(POLL_EVERY_MS, "The webhook delivery run failed.", deliverDue)

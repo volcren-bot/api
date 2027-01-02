@@ -1,7 +1,6 @@
 import prettier from "eslint-config-prettier"
 import js from "@eslint/js"
 import { includeIgnoreFile } from "@eslint/compat"
-import globals from "globals"
 import { fileURLToPath } from "node:url"
 import ts from "typescript-eslint"
 
@@ -13,10 +12,5 @@ export default ts.config(
 	js.configs.recommended,
 	...ts.configs.recommended,
 	prettier,
-	{
-		languageOptions: {
-			globals: { ...globals.node }
-		},
-		rules: { "no-undef": "off" }
-	}
+	{ rules: { "no-undef": "off" } }
 )

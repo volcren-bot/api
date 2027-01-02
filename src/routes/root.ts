@@ -1,9 +1,10 @@
-import type { ElysiaApp } from "$src/index"
+import { Elysia } from "elysia"
 import { ipRateLimit } from "$lib/request"
-import { API_VERSION } from "$lib/launcher"
+import { API_VERSION } from "$lib/account"
 
-export default (app: ElysiaApp) =>
-	app.use(ipRateLimit(app, 100)).get("/", () => ({ api_version: API_VERSION }), {
+export const root = new Elysia()
+	.use(ipRateLimit(100))
+	.get("/", () => ({ api_version: API_VERSION }), {
 		detail: {
 			tags: ["General"],
 			summary: "API information",
